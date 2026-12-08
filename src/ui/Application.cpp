@@ -21,7 +21,7 @@ class Application {
 public:
     Application():window(sf::VideoMode(1250,940),"CO TUONG OOP - XIANGQI",sf::Style::Titlebar|sf::Style::Close){
         window.setFramerateLimit(60);window.setVerticalSyncEnabled(true);
-        if(!(font.loadFromFile("assets/VT323-Regular.ttf") || font.loadFromFile("assets/font/VT323-Regular.ttf") || font.loadFromFile("C:/Windows/Fonts/consola.ttf") || font.loadFromFile("C:/Windows/Fonts/arial.ttf")))std::cerr<<"Khong tai duoc font!\n";
+        if(!(font.loadFromFile("assets/font/dearpix-2-01.otf") || font.loadFromFile("assets/font/VT323-Regular.ttf") || font.loadFromFile("assets/VT323-Regular.ttf") || font.loadFromFile("C:/Windows/Fonts/consola.ttf") || font.loadFromFile("C:/Windows/Fonts/arial.ttf")))std::cerr<<"Khong tai duoc font!\n";
         if(!backgroundOne.loadFromFile("assets/manhinhchinh1.png"))std::cerr<<"Khong tai duoc nen: assets/manhinhchinh1.png\n";
         if(!backgroundTwo.loadFromFile("assets/nentron_banco.png"))std::cerr<<"Khong tai duoc nen: assets/nentron_banco.png\n";
         if(!boardImage.loadFromFile("assets/board.png"))std::cerr<<"Khong tai duoc ban co: assets/board.png\n";
@@ -71,6 +71,9 @@ private:
     Game game;
     ComputerPlayer ai;
     Screen screen=Startup;
+    Screen aboutReturnScreen=Menu;
+    Screen setupReturnScreen=Menu;
+    bool allowModeSelectInMatchDetails_=true;
     int cursorR=9,cursorC=4,selR=-1,selC=-1;
     std::vector<Move> options;
     bool savedEnd=false;
@@ -80,6 +83,7 @@ private:
     sf::Clock botDelayClock;
     std::wstring saveNotice;
     std::wstring setupError;
+    bool saveNameEdited=false;
     sf::Color noticeColor=sf::Color::White;
     std::vector<std::string> historyFiles;
     int historyPage=0;
@@ -88,48 +92,74 @@ private:
     const float bx=24,by=18,ox=80,oy=90,step=80;
 
     void text(const std::wstring& s,float x,float y,unsigned size,sf::Color color=sf::Color(36,20,9),bool centered=false){
-        // Render in a small bitmap-like grid; nearest neighbor scaling avoids blurred glyphs.
-        size+=7;
-        unsigned logical=std::max(9u,unsigned(size*.67f));float scale=float(size)/float(logical);
-        sf::Text t(s,font,logical);t.setScale(scale,scale);t.setFillColor(color);t.setPosition(std::round(x),std::round(y));
+        sf::Text t(s,font,size);t.setFillColor(color);t.setPosition(std::round(x),std::round(y));
         if(centered){auto b=t.getLocalBounds();t.setOrigin(b.left+b.width/2.f,0);}window.draw(t);
     }
     void centeredText(const std::wstring& s,float cx,float cy,unsigned size,sf::Color color=sf::Color::White){
-        size+=7;
-        unsigned logical=std::max(9u,unsigned(size*.67f));float scale=float(size)/float(logical);
-        sf::Text t(s,font,logical);t.setScale(scale,scale);t.setFillColor(color);
+        sf::Text t(s,font,size);t.setFillColor(color);
         const sf::FloatRect b=t.getLocalBounds();
         t.setOrigin(b.left+b.width/2.0f,b.top+b.height/2.0f);
         t.setPosition(cx,cy);window.draw(t);
     }
+    void leftCenteredText(const std::wstring& s,float x,float cy,unsigned size,sf::Color color=sf::Color(36,20,9)){
+        sf::Text t(s,font,size);t.setFillColor(color);
+        const sf::FloatRect b=t.getLocalBounds();
+        t.setOrigin(b.left,b.top+b.height/2.f);
+        t.setPosition(x,cy);window.draw(t);
+    }
+    void fittedCenteredText(const std::wstring& s,float cx,float cy,float maxWidth,unsigned size,sf::Color color){
+        sf::Text t(s,font,size);t.setFillColor(color);
+        sf::FloatRect bounds=t.getLocalBounds();
+        while(size>10&&bounds.width>maxWidth){
+            --size;t.setCharacterSize(size);bounds=t.getLocalBounds();
+        }
+        t.setOrigin(bounds.left+bounds.width/2.f,bounds.top+bounds.height/2.f);
+        t.setPosition(cx,cy);window.draw(t);
+    }
     void rect(float x,float y,float w,float h,sf::Color fill,float radius=0){(void)radius;sf::RectangleShape r(sf::Vector2f(w,h));r.setPosition(x,y);r.setFillColor(fill);window.draw(r);}
-    void button(const std::wstring& label,float x,float y,float w,float h,bool active=false,bool enableHover=true){
+    void button(const std::wstring& label,float x,float y,float w,float h,bool active=false,bool enableHover=true,unsigned textSize=25){
         bool over=enableHover&&hit(mousePos.x,mousePos.y,x,y,w,h);
         rect(x+3,y+4,w,h,sf::Color(79,48,24,150));
         rect(x,y,w,h,active?sf::Color(223,178,120):over?sf::Color(217,170,112):sf::Color(200,150,90));
-        const sf::Color border=active?sf::Color(122,32,24):sf::Color(110,64,30);
+        const sf::Color border=active?sf::Color(166,44,33):sf::Color(110,64,30);
         const float thickness=active?5.f:3.f;
         rect(x,y,w,thickness,border);rect(x,y+h-thickness,w,thickness,border);
         rect(x,y,thickness,h,border);rect(x+w-thickness,y,thickness,h,border);
-        centeredText(label,x+w/2,y+h/2.f,19,sf::Color(36,20,9));
+        fittedCenteredText(label,x+w/2,y+h/2.f,w-16.f,textSize,sf::Color(36,20,9));
     }
-    void woodButton(const std::wstring& label,float x,float y,float w,float h){
+    void woodButton(const std::wstring& label,float x,float y,float w,float h,unsigned textSize=25){
         const bool over=hit(mousePos.x,mousePos.y,x,y,w,h);
         rect(x+4,y+5,w,h,sf::Color(79,48,24,150));
         rect(x,y,w,h,over?sf::Color(217,170,112):sf::Color(200,150,90));
         rect(x,y,w,3,sf::Color(110,64,30));
         rect(x,y+h-3,w,3,sf::Color(110,64,30));
         rect(x,y,3,h,sf::Color(110,64,30));rect(x+w-3,y,3,h,sf::Color(110,64,30));
-        centeredText(label,x+w/2,y+h/2.f,19,sf::Color(36,20,9));
+        fittedCenteredText(label,x+w/2,y+h/2.f,w-16.f,textSize,sf::Color(36,20,9));
     }
-    void coloredButton(const std::wstring& label,float x,float y,float w,float h,sf::Color base){
+    void disabledButton(const std::wstring& label,float x,float y,float w,float h){
+        rect(x,y,w,h,sf::Color(216,194,159));
+        rect(x,y,w,2,sf::Color(181,156,122));rect(x,y+h-2,w,2,sf::Color(181,156,122));
+        rect(x,y,2,h,sf::Color(181,156,122));rect(x+w-2,y,2,h,sf::Color(181,156,122));
+        fittedCenteredText(label,x+w/2,y+h/2.f,w-16.f,25,sf::Color(156,132,102));
+    }
+    void difficultyButton(const std::wstring& label,float x,float y,float w,float h,bool selected){
+        const bool over=hit(mousePos.x,mousePos.y,x,y,w,h);
+        rect(x+3,y+4,w,h,sf::Color(79,48,24,150));
+        const sf::Color fill=selected?sf::Color(110,63,29):over?sf::Color(217,170,112):sf::Color(200,150,90);
+        const sf::Color border=selected?sf::Color(59,30,11):sf::Color(110,64,30);
+        rect(x,y,w,h,fill);
+        rect(x,y,w,3,border);rect(x,y+h-3,w,3,border);
+        rect(x,y,3,h,border);rect(x+w-3,y,3,h,border);
+        fittedCenteredText(label,x+w/2,y+h/2.f,w-16.f,25,selected?sf::Color(247,232,206):sf::Color(36,20,9));
+    }
+    void coloredButton(const std::wstring& label,float x,float y,float w,float h,sf::Color base,unsigned textSize=25){
         const bool over=hit(mousePos.x,mousePos.y,x,y,w,h);
         rect(x+5,y+6,w,h,sf::Color(79,48,24,150));
         sf::Color fill=over?sf::Color(185,58,48):base;
         rect(x,y,w,h,fill);
         rect(x,y,w,4,sf::Color(92,22,15));rect(x,y+h-4,w,4,sf::Color(92,22,15));
         rect(x,y,4,h,sf::Color(92,22,15));rect(x+w-4,y,4,h,sf::Color(92,22,15));
-        centeredText(label,x+w/2,y+h/2.f,20,sf::Color(247,232,206));
+        fittedCenteredText(label,x+w/2,y+h/2.f,w-16.f,textSize,sf::Color(247,232,206));
     }
     bool hit(int mx,int my,float x,float y,float w,float h){return mx>=x&&my>=y&&mx<x+w&&my<y+h;}
     void notify(const std::wstring& message,bool ok=true){saveNotice=message;noticeColor=ok?sf::Color(125,235,158):sf::Color(255,135,110);noticeClock.restart();std::cout<<(ok?"[SAVE OK] ":"[SAVE ERROR] ")<<utf8(message)<<"\n";}
@@ -201,8 +231,12 @@ private:
     static std::wstring wide(const std::string& x){return sf::String::fromUtf8(x.begin(),x.end()).toWideString();}
     static std::string safeStem(const std::string& x){std::string out;for(unsigned char ch:x){if((ch>='0'&&ch<='9')||(ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||ch=='_'||ch=='-')out+=char(ch);else if(ch==' ')out+='_';}if(out.empty())out="match";return out.substr(0,35);}
     void typeName(sf::Uint32 ch){
-        if(ch<32||ch==127)return; if(entry[editField].size()<26&&ch<=0xFFFF)entry[editField].push_back(wchar_t(ch));
+        if(ch<32||ch==127)return;
+        if(screen==Setup&&editField==1&&menuMode==0)return;
+        if(entry[editField].size()<26&&ch<=0xFFFF){entry[editField].push_back(wchar_t(ch));if(editField==2)saveNameEdited=true;}
     }
+    float setupFieldY(int field) const {return (allowModeSelectInMatchDetails_?326.f:260.f)+112.f*field;}
+    float setupButtonsY() const {return allowModeSelectInMatchDetails_?742.f:692.f;}
     static std::wstring trimmed(const std::wstring& value){
         auto first=value.find_first_not_of(L" \t\r\n");
         if(first==std::wstring::npos)return L"";
@@ -225,21 +259,34 @@ private:
         return false;
     }
     std::wstring nextGameName() const {
-        // Find the first unused number, including old unaccented names (Van co 1).
+        // Keep the generated save label in the current UI language.
         for(int n=1;n<10000;++n){
             const auto suffix=std::to_wstring(n);
-            if(!nameAlreadySaved(L"Ván cờ "+suffix) &&
-               !nameAlreadySaved(L"Van co "+suffix))return L"Ván cờ "+suffix;
+            const std::wstring candidate=(english?L"Match ":L"Ván cờ ")+suffix;
+            if(!nameAlreadySaved(candidate) &&
+               !nameAlreadySaved(L"Ván cờ "+suffix) &&
+               !nameAlreadySaved(L"Van co "+suffix) &&
+               !nameAlreadySaved(L"Match "+suffix))return candidate;
         }
-        return L"Ván cờ mới";
+        return english?L"New Match":L"Ván cờ mới";
     }
-    void openSetup(){
+    void openSetup(bool allowModeSelect,Screen returnScreen){
+        allowModeSelectInMatchDetails_=allowModeSelect;
+        setupReturnScreen=returnScreen;
         editField=0;setupError.clear();
         entry[0]=L""; // New matches request a name rather than recycling an old placeholder.
-        entry[1]=menuMode==0?L"Máy":L"";
+        entry[1]=menuMode==0?tr(L"Máy",L"Bot"):L"";
         entry[2]=nextGameName();
+        saveNameEdited=false;
         screen=Setup;
     }
+    void toggleLanguage(){
+        english=!english;
+        if(screen==Setup&&!saveNameEdited)entry[2]=nextGameName();
+        saveSettings();
+    }
+    void openAbout(){aboutReturnScreen=screen;screen=About;}
+    void closeAbout(){screen=aboutReturnScreen;}
     void confirmSetup(){
         setupError.clear();
         if(trimmed(entry[0]).empty()){
@@ -261,8 +308,8 @@ private:
         }
         Game::Mode m=menuMode==0?Game::HumanVsAI:Game::HumanVsHuman;
         newMatch(m);
-        game.redName=utf8(trimmed(entry[0]).empty()?L"Người chơi 1":trimmed(entry[0]));
-        game.blackName=m==Game::HumanVsAI?"Bot":utf8(trimmed(entry[1]).empty()?L"Người chơi 2":trimmed(entry[1]));
+        game.redName=utf8(trimmed(entry[0]).empty()?tr(L"Người chơi 1",L"Player 1"):trimmed(entry[0]));
+        game.blackName=m==Game::HumanVsAI?utf8(tr(L"Máy",L"Bot")):utf8(trimmed(entry[1]).empty()?tr(L"Người chơi 2",L"Player 2"):trimmed(entry[1]));
         game.saveLabel=utf8(label);
     }
     void resetSelection(){selR=-1;selC=-1;options.clear();}
@@ -273,10 +320,10 @@ private:
         if(selR>=0){for(const Move& m:options)if(m.tr==r&&m.tc==c){make(m);return;}}
         if(game.board.get(r,c).side==game.turn){selR=r;selC=c;options=game.board.legalFrom(r,c);}else resetSelection();}
     void key(sf::Keyboard::Key k){
-        if(k==sf::Keyboard::Escape){if(screen==Result&&resultElapsed<3.5f)return;if(screen==About){screen=Menu;return;}screen=Menu;resetSelection();return;}
+        if(k==sf::Keyboard::Escape){if(screen==Result&&resultElapsed<3.5f)return;if(screen==About){closeAbout();return;}if(screen==Setup){screen=setupReturnScreen;return;}screen=Menu;resetSelection();return;}
         if(screen==Setup){
             if(k==sf::Keyboard::Tab){editField=(editField+1)%3; if(menuMode==0&&editField==1)editField=2;}
-            else if(k==sf::Keyboard::BackSpace){if(!entry[editField].empty())entry[editField].pop_back();}
+            else if(k==sf::Keyboard::BackSpace){if(!(editField==1&&menuMode==0)&&!entry[editField].empty()){entry[editField].pop_back();if(editField==2)saveNameEdited=true;}}
             else if(k==sf::Keyboard::Return){confirmSetup();}
         }else if(screen==Match){
             if(k==sf::Keyboard::W||k==sf::Keyboard::Up)cursorR=std::max(0,cursorR-1);
@@ -289,15 +336,15 @@ private:
         }else if(screen==Menu){
             if(k==sf::Keyboard::Num1||k==sf::Keyboard::Numpad1)menuMode=0;
             if(k==sf::Keyboard::Num2||k==sf::Keyboard::Numpad2)menuMode=1;
-            if(k==sf::Keyboard::Return)openSetup();
+            if(k==sf::Keyboard::Return)openSetup(false,Menu);
             if(k==sf::Keyboard::L)openHistory();
-            if(k==sf::Keyboard::E){english=!english;saveSettings();}
+            if(k==sf::Keyboard::E)toggleLanguage();
             if(k==sf::Keyboard::O)screen=Settings;
         }
     }
     void loadLast(){
         auto saves=availableManualSaves();
-        if(saves.empty()||!game.load(saves.front())){openSetup();return;}
+        if(saves.empty()||!game.load(saves.front())){openSetup(true,Startup);return;}
         screen=Match;resultElapsed=0.f;resetSelection();savedEnd=false;
         namedSlot=std::filesystem::path(saves.front()).filename().string();
     }
@@ -310,39 +357,52 @@ private:
     }
     void click(int x,int y){
         if(screen==Setup){
-            if(hit(x,y,363,294,520,65))editField=0;
-            else if(menuMode==1&&hit(x,y,363,411,520,65))editField=1;
-            else if(hit(x,y,363,528,520,65))editField=2;
-            else if(hit(x,y,390,687,210,60))confirmSetup();
-            else if(hit(x,y,650,687,210,60))screen=Menu;
+            if(allowModeSelectInMatchDetails_&&hit(x,y,363,194,250,58)){menuMode=0;entry[1]=tr(L"Máy",L"Bot");if(editField==1)editField=0;saveSettings();}
+            else if(allowModeSelectInMatchDetails_&&hit(x,y,633,194,250,58)){menuMode=1;if(entry[1]==tr(L"Máy",L"Bot"))entry[1].clear();saveSettings();}
+            else if(allowModeSelectInMatchDetails_&&menuMode==0&&hit(x,y,390,262,150,50)){difficulty=0;saveSettings();}
+            else if(allowModeSelectInMatchDetails_&&menuMode==0&&hit(x,y,550,262,150,50)){difficulty=1;saveSettings();}
+            else if(allowModeSelectInMatchDetails_&&menuMode==0&&hit(x,y,710,262,150,50)){difficulty=2;saveSettings();}
+            else if(hit(x,y,363,setupFieldY(0)+30.f,520,65))editField=0;
+            else if(menuMode==1&&hit(x,y,363,setupFieldY(1)+30.f,520,65))editField=1;
+            else if(hit(x,y,363,setupFieldY(2)+30.f,520,65))editField=2;
+            else if(hit(x,y,390,setupButtonsY(),210,60))confirmSetup();
+            else if(hit(x,y,650,setupButtonsY(),210,60))screen=setupReturnScreen;
             return;
         }
         if(screen==Startup){
-            if(hit(x,y,350,760,240,64)){replayFromStartup();return;}
+            const sf::Vector2f point=window.mapPixelToCoords({x,y});
+            if(topExitRect().contains(point)){window.close();return;}
+            if(topLanguageRect().contains(point)){toggleLanguage();return;}
+            if(topAboutRect().contains(point)){openAbout();return;}
+            if(hit(x,y,350,760,240,64)){openSetup(true,Startup);return;}
             if(hit(x,y,660,760,240,64)){screen=Menu;return;}
             return;
         }
         if(screen==Menu){
-            if(hit(x,y,1080,36,130,48)){window.close();return;}
-            if(hit(x,y,980,36,90,48)){english=!english;saveSettings();return;}
-            if(hit(x,y,835,36,135,48)){screen=About;return;}
+            const sf::Vector2f point=window.mapPixelToCoords({x,y});
+            if(topExitRect().contains(point)){window.close();return;}
+            if(topLanguageRect().contains(point)){toggleLanguage();return;}
+            if(topAboutRect().contains(point)){openAbout();return;}
             if(hit(x,y,423,310,195,66)){menuMode=0;saveSettings();return;}
             if(hit(x,y,633,310,195,66)){menuMode=1;saveSettings();return;}
             if(menuMode==0)for(int i=0;i<3;++i)if(hit(x,y,405+i*143,450,135,58)){difficulty=i;saveSettings();return;}
-            if(hit(x,y,412,567,410,68)){openSetup();return;}
+            if(hit(x,y,412,567,410,68)){openSetup(false,Menu);return;}
             if(hit(x,y,412,653,410,65)){openHistory();return;}
             if(hit(x,y,412,736,196,62)){screen=Help;return;}
             if(hit(x,y,626,736,196,62)){screen=Settings;return;}
         }else if(screen==Settings){
             if(hit(x,y,685,290,210,62)){effectsEnabled=!effectsEnabled;updateAudio();saveSettings();if(effectsEnabled){sound.stop();sound.setBuffer(clickBuffer);sound.play();}}
             else if(hit(x,y,685,390,210,62)){musicEnabled=!musicEnabled;updateAudio();saveSettings();}
-            else if(hit(x,y,685,490,210,62)){english=!english;saveSettings();}
+            else if(hit(x,y,685,490,210,62))toggleLanguage();
             else if(hit(x,y,685,590,210,62)){backgroundOneSelected=!backgroundOneSelected;saveSettings();}
             else if(hit(x,y,512,747,230,66)){screen=Menu;}
-        }else if(screen==Help){if(hit(x,y,489,825,260,58))screen=Menu;}
+        }else if(screen==Help){
+            const sf::Vector2f point=window.mapPixelToCoords({x,y});
+            if(helpBackButtonRect().contains(point)){screen=Menu;return;}
+        }
         else if(screen==About){
             const sf::Vector2f point=window.mapPixelToCoords({x,y});
-            if(aboutBackButtonRect().contains(point)){screen=Menu;return;}
+            if(aboutBackButtonRect().contains(point)){closeAbout();return;}
         }
         else if(screen==History){
             const float rowStart=245.f+(770.f-(190.f*3.f+14.f*2.f))/2.f;
@@ -394,6 +454,9 @@ private:
     }
     std::wstring timeString(float sec){int s=int(std::ceil(std::max(0.f,sec)));std::wostringstream o;if(s/60<10)o<<L"0";o<<(s/60)<<L":";if(s%60<10)o<<L"0";o<<s%60;return o.str();}
     std::wstring tr(const wchar_t* vi,const wchar_t* en)const{return english?std::wstring(en):std::wstring(vi);}
+    sf::FloatRect topAboutRect() const {return sf::FloatRect(835.f,36.f,135.f,48.f);}
+    sf::FloatRect topLanguageRect() const {return sf::FloatRect(980.f,36.f,90.f,48.f);}
+    sf::FloatRect topExitRect() const {return sf::FloatRect(1080.f,36.f,130.f,48.f);}
     std::wstring displayMove(const Move& move,const Piece& piece)const{
         const wchar_t* names[]={L"?",L"Tg",L"S",L"T",L"M",L"X",L"P",L"B"};
         const int from=piece.side==Piece::Red?9-move.fc:move.fc+1;
@@ -430,79 +493,123 @@ private:
         difficulty=std::clamp(difficulty,0,2);menuMode=std::clamp(menuMode,0,1);}
     void drawSettings(){
         panel(328,165,605,665);
-        text(tr(L"CÀI ĐẶT",L"SETTINGS"),630,199,34,sf::Color(110,30,20),true);
-        text(tr(L"Âm thanh",L"Sound effects"),365,306,21);
-        button(effectsEnabled?tr(L"BẬT",L"ON"):tr(L"TẮT",L"OFF"),685,290,210,62,effectsEnabled);
-        text(tr(L"Nhạc nền",L"Background music"),365,406,21);
-        button(musicEnabled?tr(L"BẬT",L"ON"):tr(L"TẮT",L"OFF"),685,390,210,62,musicEnabled);
-        text(tr(L"Ngôn ngữ",L"Language"),365,506,21);
-        button(english?L"ENGLISH":L"TIẾNG VIỆT",685,490,210,62,true);
-        
-        text(tr(L"HÌNH NỀN",L"BACKGROUND"),365,606,21);
-        button(backgroundOneSelected?tr(L"NỀN 1",L"BACKGROUND 1"):tr(L"NỀN 2",L"BACKGROUND 2"),685,590,210,62,backgroundOneSelected);
-        button(tr(L"QUAY LẠI",L"BACK"),512,747,230,66);
+        text(tr(L"C\u00C0I \u0110\u1EB6T",L"SETTINGS"),630,199,38,sf::Color(110,30,20),true);
+        leftCenteredText(tr(L"\u00C2M THANH",L"SOUND"),365,321,25);
+        button(effectsEnabled?tr(L"B\u1EACT",L"ON"):tr(L"T\u1EAET",L"OFF"),685,290,210,62,effectsEnabled);
+        leftCenteredText(tr(L"NH\u1EA0C N\u1EC0N",L"MUSIC"),365,421,25);
+        button(musicEnabled?tr(L"B\u1EACT",L"ON"):tr(L"T\u1EAET",L"OFF"),685,390,210,62,musicEnabled);
+        leftCenteredText(tr(L"NG\u00D4N NG\u1EEE",L"LANGUAGE"),365,521,25);
+        button(english?L"ENGLISH":L"TI\u1EBENG VI\u1EC6T",685,490,210,62,true);
+        leftCenteredText(tr(L"H\u00CCNH N\u1EC0N",L"BACKGROUND"),365,621,25);
+        button(backgroundOneSelected?tr(L"N\u1EC0N 1",L"BACKGROUND 1"):tr(L"N\u1EC0N 2",L"BACKGROUND 2"),685,590,210,62,backgroundOneSelected);
+        button(tr(L"QUAY L\u1EA0I",L"BACK"),512,747,230,66);
     }
     void drawStartup(){
+        woodButton(tr(L"TH\u00D4NG TIN",L"ABOUT"),topAboutRect().left,topAboutRect().top,topAboutRect().width,topAboutRect().height,21);
+        woodButton(english?L"VI":L"EN",topLanguageRect().left,topLanguageRect().top,topLanguageRect().width,topLanguageRect().height,21);
+        woodButton(tr(L"THO\u00C1T",L"EXIT"),topExitRect().left,topExitRect().top,topExitRect().width,topExitRect().height,21);
         constexpr float y=760.f,w=240.f,h=64.f;
         const float readyX=350.f,menuX=660.f;
-        rect(readyX+4,y+5,w,h,sf::Color(79,48,24,150));
-        rect(readyX,y,w,h,sf::Color(166,44,33));
-        rect(readyX,y,w,4,sf::Color(92,22,15));rect(readyX,y+h-4,w,4,sf::Color(92,22,15));
-        rect(readyX,y,4,h,sf::Color(92,22,15));rect(readyX+w-4,y,4,h,sf::Color(92,22,15));
-        centeredText(tr(L"S\u1EB4N S\u00C0NG",L"READY"),readyX+w/2.f,y+h/2.f,20,sf::Color(247,232,206));
-        woodButton(tr(L"MENU CH\u00CDNH",L"MAIN MENU"),menuX,y,w,h);
+        coloredButton(tr(L"S\u1EB4N S\u00C0NG",L"READY"),readyX,y,w,h,sf::Color(166,44,33),27);
+        woodButton(tr(L"MENU CH\u00CDNH",L"MAIN MENU"),menuX,y,w,h,27);
     }
     void drawMenu(){
-        woodButton(tr(L"THÔNG TIN",L"ABOUT"),835,36,135,48);
-        button(english?L"VI":L"EN",980,36,90,48);button(tr(L"THOÁT",L"EXIT"),1080,36,130,48);
+        woodButton(tr(L"TH\u00D4NG TIN",L"ABOUT"),topAboutRect().left,topAboutRect().top,topAboutRect().width,topAboutRect().height,21);
+        woodButton(english?L"VI":L"EN",topLanguageRect().left,topLanguageRect().top,topLanguageRect().width,topLanguageRect().height,21);
+        woodButton(tr(L"THO\u00C1T",L"EXIT"),topExitRect().left,topExitRect().top,topExitRect().width,topExitRect().height,21);
         panel(326,166,600,672);
-        centeredText(tr(L"CHẾ ĐỘ CHƠI",L"GAME MODE"),626,222,40,sf::Color(110,30,20));
+        centeredText(tr(L"CHẾ ĐỘ CHƠI",L"GAME MODE"),626,222,38,sf::Color(110,30,20));
         button(tr(L"ĐẤU MÁY",L"VS BOT"),423,310,195,66,menuMode==0);
         button(tr(L"2 NGƯỜI",L"2 PLAYERS"),633,310,195,66,menuMode==1);
-        text(tr(L"ĐỘ KHÓ",L"DIFFICULTY"),625,412,22,sf::Color(110,30,20),true);
+        text(tr(L"ĐỘ KHÓ",L"DIFFICULTY"),625,412,28,sf::Color(110,30,20),true);
         // Luon hien thi nut do kho mau xanh, ke ca khi choi 2 nguoi.
         // Xu ly click chi cho phep thay doi do kho khi dau may.
-        button(tr(L"DỄ",L"EASY"),405,450,135,58,difficulty==0,menuMode==0);
-        button(tr(L"VỪA",L"MEDIUM"),548,450,135,58,difficulty==1,menuMode==0);
-        button(tr(L"KHÓ",L"HARD"),691,450,135,58,difficulty==2,menuMode==0);
-        text(tr(L"Chỉ áp dụng khi đấu máy",L"Only for VS BOT"),625,516,16,sf::Color(36,20,9),true);
+        if(menuMode==0)difficultyButton(tr(L"DỄ",L"EASY"),405,450,135,58,difficulty==0);else disabledButton(tr(L"DỄ",L"EASY"),405,450,135,58);
+        if(menuMode==0)difficultyButton(tr(L"VỪA",L"MEDIUM"),548,450,135,58,difficulty==1);else disabledButton(tr(L"VỪA",L"MEDIUM"),548,450,135,58);
+        if(menuMode==0)difficultyButton(tr(L"KHÓ",L"HARD"),691,450,135,58,difficulty==2);else disabledButton(tr(L"KHÓ",L"HARD"),691,450,135,58);
+        text(tr(L"Chỉ áp dụng khi đấu máy",L"Only for VS BOT"),625,516,20,sf::Color(36,20,9),true);
         button(tr(L"VÁN MỚI",L"NEW GAME"),412,567,410,68);
         button(tr(L"TẢI VÁN CŨ",L"LOAD GAME"),412,653,410,65);
         button(tr(L"HƯỚNG DẪN",L"HOW TO PLAY"),412,736,196,62);
         button(tr(L"CÀI ĐẶT",L"SETTINGS"),626,736,196,62);
     }
     void drawSetup(){
-        panel(310,130,630,690);
-        text(tr(L"THÔNG TIN VÁN ĐẤU",L"MATCH DETAILS"),625,165,31,sf::Color(110,30,20),true);
-        const std::wstring captions[3]={tr(L"TÊN QUÂN ĐỎ",L"RED PLAYER"),tr(L"TÊN QUÂN ĐEN",L"BLACK PLAYER"),tr(L"TÊN VÁN LƯU",L"SAVE NAME")};
+        const float panelTop=allowModeSelectInMatchDetails_?110.f:160.f;
+        const float panelHeight=allowModeSelectInMatchDetails_?720.f:620.f;
+        panel(310,panelTop,630,panelHeight);
+        text(tr(L"TH\u00D4NG TIN V\u00C1N \u0110\u1EA4U",L"MATCH DETAILS"),625,panelTop+(allowModeSelectInMatchDetails_?22.f:17.f),38,sf::Color(110,30,20),true);
+        if(allowModeSelectInMatchDetails_){
+            button(tr(L"\u0110\u1EA4U M\u00C1Y",L"VS BOT"),363,194,250,58,menuMode==0);
+            button(tr(L"2 NG\u01AF\u1EDCI",L"2 PLAYERS"),633,194,250,58,menuMode==1);
+            const std::wstring difficulties[3]={tr(L"D\u1EC4",L"EASY"),tr(L"V\u1EEAA",L"MEDIUM"),tr(L"KH\u00D3",L"HARD")};
+            const float difficultyX[3]={390.f,550.f,710.f};
+            for(int i=0;i<3;++i){
+                if(menuMode==0)difficultyButton(difficulties[i],difficultyX[i],262,150,50,difficulty==i);
+                else disabledButton(difficulties[i],difficultyX[i],262,150,50);
+            }
+        }else{
+            std::wstring modeSummary;
+            if(menuMode==0){
+                const std::wstring difficultyName=difficulty==0?tr(L"D\u1EC5",L"Easy"):difficulty==1?tr(L"V\u1EEAa",L"Medium"):tr(L"Kh\u00F3",L"Hard");
+                modeSummary=tr(L"\u0110\u1EA5u m\u00E1y",L"VS BOT")+L" \u2022 "+difficultyName;
+            }else modeSummary=tr(L"2 ng\u01B0\u1EDDi",L"2 Players");
+            text(modeSummary,625,panelTop+64.f,20,sf::Color(110,75,45),true);
+        }
+        const std::wstring captions[3]={tr(L"T\u00CAN QU\u00C2N \u0110\u1ECE",L"RED PLAYER"),tr(L"T\u00CAN QU\u00C2N \u0110EN",L"BLACK PLAYER"),tr(L"T\u00CAN V\u00C1N L\u01AFU",L"SAVE NAME")};
         for(int i=0;i<3;++i){
-            const float y=264+i*117;bool locked=i==1&&menuMode==0;
-            text(captions[i],364,y,19,sf::Color(36,20,9));
+            const float y=setupFieldY(i);const bool locked=i==1&&menuMode==0;
+            text(captions[i],364,y,21,sf::Color(36,20,9));
             rect(363,y+30,520,65,sf::Color(246,230,203));
             rect(363,y+30,520,2,sf::Color(122,75,38));
-            if(editField==i&&!locked){rect(363,y+30,520,3,sf::Color(122,32,24));}
-            std::wstring val=entry[i];if(locked)val=tr(L"MÁY",L"BOT");
-            if(val.empty()){
-                text(tr(L"Nhập tên...",L"Enter name..."),382,y+46,20,sf::Color(110,90,70));
-            }else{
-                text(val,382,y+46,22,sf::Color(36,20,9));
-            }
+            if(editField==i&&!locked)rect(363,y+30,520,3,sf::Color(122,32,24));
+            std::wstring val=entry[i];if(locked)val=tr(L"M\u00C1Y",L"BOT");
+            if(val.empty())text(tr(L"Nh\u1EADp t\u00EAn...",L"Enter name..."),382,y+46,20,sf::Color(110,90,70));
+            else text(val,382,y+46,21,sf::Color(36,20,9));
         }
-        if(!setupError.empty())
-            text(setupError,625,638,17,sf::Color(166,44,33),true);
-        else
-            text(tr(L"Nhấn vào ô để nhập • Enter để bắt đầu",L"Click to type • Enter to start"),625,638,17,sf::Color(36,20,9),true);
-        button(tr(L"BẮT ĐẦU",L"START"),390,687,210,60);
-        button(tr(L"QUAY LẠI",L"BACK"),650,687,210,60);
+        const float hintY=allowModeSelectInMatchDetails_?672.f:610.f;
+        if(!setupError.empty())text(setupError,625,hintY,20,sf::Color(166,44,33),true);
+        else text(tr(L"Nh\u1EA5n v\u00E0o \u00F4 \u0111\u1EC3 nh\u1EADp t\u00EAn",L"Click a field to enter a name"),625,hintY,20,sf::Color(36,20,9),true);
+        coloredButton(tr(L"B\u1EAET \u0110\u1EA6U",L"START"),390,setupButtonsY(),210,60,sf::Color(166,44,33));
+        button(tr(L"QUAY L\u1EA0I",L"BACK"),650,setupButtonsY(),210,60);
     }
-    void drawHelp(){
-        panel(153,96,944,788);
-        text(tr(L"HƯỚNG DẪN",L"HOW TO PLAY"),625,130,34,sf::Color(110,30,20),true);
+    std::vector<std::wstring> helpLines(bool useEnglish) const {
         const std::vector<std::wstring> vi={L"CHỌN QUÂN",L"Click vào một quân hoặc WASD + Enter để chọn.",L"Các vị trí sáng là nước đi hợp lệ. Click ô đích để đi.",L"LUẬT CƠ BẢN",L"Tướng đi một ô trong cung. Sĩ đi chéo một ô trong cung.",L"Tượng đi chéo hai ô, không qua sông và không bị chặn mắt.",L"Mã đi chữ L (có thể bị cản chân). Xe đi ngang hoặc dọc.",L"Pháo ăn quân khi có đúng một quân làm ngòi.",L"Tốt tiến một ô; qua sông có thể đi ngang, không lùi.",L"LƯU VÀ THAO TÁC",L"F5: Lưu nhanh. ESC: Menu. H: Hướng dẫn."};
         const std::vector<std::wstring> en={L"SELECT A PIECE",L"Click a piece or use WASD + Enter to select.",L"Highlighted intersections are legal moves. Click to move.",L"BASIC RULES",L"General: one step inside palace. Advisor: diagonal in palace.",L"Elephant: two diagonally, cannot cross river or jump eyes.",L"Horse: L-shape, can be blocked. Rook: straight lines.",L"Cannon captures by jumping exactly one screen piece.",L"Soldier advances; can go sideways after the river.",L"SAVES AND CONTROLS",L"F5: quick save. ESC: menu. H: help."};
-        const auto& lines=english?en:vi;
-        for(size_t i=0;i<lines.size();++i){bool head=i==0||i==3||i==9;text(lines[i],200,218+49*i,head?22:17,head?sf::Color(110,30,20):sf::Color(36,20,9));}
-        button(tr(L"QUAY LẠI",L"BACK"),489,825,260,58);
+        return useEnglish?en:vi;
+    }
+    bool helpHeading(size_t i) const {return i==0||i==3||i==9;}
+    sf::FloatRect helpPanelRect() const {
+        float widest=0.f;
+        for(bool useEnglish:{false,true}){
+            const auto lines=helpLines(useEnglish);
+            for(size_t i=0;i<lines.size();++i){
+                const unsigned size=helpHeading(i)?28u:21u;
+                sf::Text measured(lines[i],font,size);
+                widest=std::max(widest,measured.getLocalBounds().width);
+            }
+        }
+        constexpr float horizontalInset=52.f,height=574.f;
+        const float width=std::clamp(widest+horizontalInset*2.f,680.f,920.f);
+        return sf::FloatRect((1250.f-width)/2.f,(940.f-height)/2.f,width,height);
+    }
+    sf::FloatRect helpBackButtonRect() const {
+        const sf::FloatRect bounds=helpPanelRect();
+        constexpr float width=260.f,height=58.f,bottomInset=28.f;
+        return sf::FloatRect(bounds.left+(bounds.width-width)/2.f,
+                             bounds.top+bounds.height-bottomInset-height,width,height);
+    }
+    void drawHelp(){
+        const sf::FloatRect bounds=helpPanelRect();
+        const auto lines=helpLines(english);
+        panel(bounds.left,bounds.top,bounds.width,bounds.height);
+        text(tr(L"HƯỚNG DẪN",L"HOW TO PLAY"),bounds.left+bounds.width/2.f,bounds.top+25.f,38,sf::Color(110,30,20),true);
+        const float x=bounds.left+52.f;
+        const float y=bounds.top;
+        const float positions[11]={74.f,112.f,146.f,184.f,222.f,256.f,290.f,324.f,358.f,396.f,434.f};
+        for(size_t i=0;i<lines.size();++i)
+            text(lines[i],x,y+positions[i],helpHeading(i)?28:21,helpHeading(i)?sf::Color(110,30,20):sf::Color(36,20,9));
+        const sf::FloatRect back=helpBackButtonRect();
+        woodButton(tr(L"QUAY LẠI",L"BACK"),back.left,back.top,back.width,back.height);
     }
     std::vector<std::wstring> aboutLines() const {
         return {
@@ -522,12 +629,12 @@ private:
     sf::FloatRect aboutPanelRect() const {
         float contentWidth=0.f;
         for(const auto& line:aboutLines()){
-            const unsigned size=27,logical=std::max(9u,unsigned(size*.67f));
-            sf::Text measured(line,font,logical);
-            contentWidth=std::max(contentWidth,measured.getLocalBounds().width*float(size)/float(logical));
+            const unsigned size=21;
+            sf::Text measured(line,font,size);
+            contentWidth=std::max(contentWidth,measured.getLocalBounds().width);
         }
         const float width=std::clamp(contentWidth+100.f,680.f,1100.f);
-        constexpr float height=600.f;
+        constexpr float height=620.f;
         return sf::FloatRect((1250.f-width)/2.f,(940.f-height)/2.f,width,height);
     }
     sf::FloatRect aboutBackButtonRect() const {
@@ -540,20 +647,20 @@ private:
         const sf::FloatRect bounds=aboutPanelRect();
         const auto lines=aboutLines();
         panel(bounds.left,bounds.top,bounds.width,bounds.height);
-        text(tr(L"THÔNG TIN",L"ABOUT"),625,bounds.top+30.f,34,sf::Color(110,30,20),true);
+        text(tr(L"THÔNG TIN",L"ABOUT"),625,bounds.top+30.f,38,sf::Color(110,30,20),true);
         const float contentX=bounds.left+50.f;
         for(size_t i=0;i<5;++i)
-            text(lines[i],contentX,bounds.top+86.f+36.f*float(i),20,sf::Color(36,20,9));
-        text(lines[5],contentX,bounds.top+268.f,23,sf::Color(110,30,20));
+            text(lines[i],contentX,bounds.top+84.f+38.f*float(i),21,sf::Color(36,20,9));
+        text(lines[5],contentX,bounds.top+276.f,28,sf::Color(110,30,20));
         for(size_t i=0;i<5;++i)
-            text(lines[6+i],contentX,bounds.top+308.f+36.f*float(i),20,sf::Color(36,20,9));
+            text(lines[6+i],contentX,bounds.top+320.f+38.f*float(i),21,sf::Color(36,20,9));
         const sf::FloatRect back=aboutBackButtonRect();
         woodButton(tr(L"QUAY LẠI",L"BACK"),back.left,back.top,back.width,back.height);
     }
     void drawHistory(){
         panel(245,108,770,740);
-        text(tr(L"TẢI VÁN CŨ",L"LOAD GAME"),625,138,32,sf::Color(110,30,20),true);
-        if(historyFiles.empty())text(tr(L"Chưa có ván đấu nào được lưu",L"No saved games yet"),625,350,20,sf::Color(36,20,9),true);
+        text(tr(L"TẢI VÁN CŨ",L"LOAD GAME"),625,138,38,sf::Color(110,30,20),true);
+        if(historyFiles.empty())text(tr(L"Chưa có ván đấu nào được lưu",L"No saved games yet"),625,350,21,sf::Color(36,20,9),true);
         for(int i=0;i<6;++i){int idx=historyPage*6+i;if(idx>=int(historyFiles.size()))break;
             std::string raw=std::filesystem::path(historyFiles[idx]).stem().string();
             std::wstring label(raw.begin(),raw.end());
@@ -563,7 +670,7 @@ private:
         }
         const float pagerStart=245.f+(770.f-(54.f+14.f+72.f+14.f+54.f))/2.f;
         button(L"<",pagerStart,688,54,48);
-        text(std::to_wstring(historyPage+1),pagerStart+54.f+14.f+36.f,700,19,sf::Color(36,20,9),true);
+        text(std::to_wstring(historyPage+1),pagerStart+54.f+14.f+36.f,700,21,sf::Color(36,20,9),true);
         button(L">",pagerStart+54.f+14.f+72.f+14.f,688,54,48);
         const float rowStart=245.f+(770.f-(190.f*3.f+14.f*2.f))/2.f;
         button(tr(L"TẢI VÁN",L"LOAD"),rowStart,758,190,66);
@@ -585,7 +692,7 @@ private:
         else result=redWon?tr(L"QUÂN ĐỎ THẮNG!",L"RED WINS!"):tr(L"QUÂN ĐEN THẮNG!",L"BLACK WINS!");
         rect(215,240,820,165,sf::Color(15,25,36,185));
         if(game.mode==Game::HumanVsHuman)result=wide(redWon?game.redName:game.blackName)+tr(L" ĐÃ THẮNG!",L" WINS!");
-        centeredText(result,625,322,44,redWon?sf::Color(255,211,109):sf::Color(245,192,187));
+        centeredText(result,625,322,38,redWon?sf::Color(255,211,109):sf::Color(245,192,187));
         if(game.state==Game::RedTimeout||game.state==Game::BlackTimeout)
             text(tr(L"HẾT 30 GIÂY SUY NGHĨ",L"30-SECOND TURN TIME EXPIRED"),625,357,20,sf::Color::White,true);
         if(resultElapsed<3.5f)return;
@@ -604,7 +711,7 @@ private:
         drawCircle(bx+ox+cursorC*step,by+oy+cursorR*step,38,sf::Color::Transparent,sf::Color(46,159,232,240),3);
         for(int r=0;r<10;++r)for(int c=0;c<9;++c){Piece p=game.board.get(r,c);if(p.side==Piece::None)continue;const sf::Texture& pieceTex=pieces[p.side==Piece::Red?0:1][p.type];sf::Sprite sprite(pieceTex);sprite.setScale(70.0f/pieceTex.getSize().x,70.0f/pieceTex.getSize().y);sprite.setOrigin(pieceTex.getSize().x/2.f,pieceTex.getSize().y/2.f);sprite.setPosition(bx+ox+c*step,by+oy+r*step);window.draw(sprite);}
         rect(858,18,370,906,sf::Color(122,75,38));rect(862,22,362,898,sf::Color(234,210,172));
-        centeredText(tr(L"CỜ TƯỚNG",L"XIANGQI"),1043,60,42,sf::Color(36,20,9));
+        centeredText(tr(L"CỜ TƯỚNG",L"XIANGQI"),1043,60,38,sf::Color(36,20,9));
         auto drawPlayerCard=[&](float x,const std::wstring& playerName,Piece::Side side,bool active){
             const float y=96.f,w=160.f,h=54.f;
             const sf::Color border=active?sf::Color(166,44,33):sf::Color(158,116,75);
@@ -613,22 +720,22 @@ private:
             drawCircle(x+17.f,y+h/2.f,6.f,side==Piece::Red?sf::Color(166,44,33):sf::Color(36,20,9),sf::Color::Transparent,0.f);
             std::wstring shown=playerName;
             const float maxWidth=124.f;
-            auto renderedWidth=[&](const std::wstring& value){sf::Text measure(value,font,16);return measure.getLocalBounds().width*1.5f;};
+            auto renderedWidth=[&](const std::wstring& value){sf::Text measure(value,font,20);return measure.getLocalBounds().width;};
             if(renderedWidth(shown)>maxWidth){
                 while(!shown.empty()&&renderedWidth(shown+L"…")>maxWidth)shown.pop_back();
                 shown+=L"…";
             }
-            centeredText(shown,x+29.f+maxWidth/2.f,y+h/2.f,17,sf::Color(36,20,9));
+            fittedCenteredText(shown,x+29.f+maxWidth/2.f,y+h/2.f,maxWidth,20,sf::Color(36,20,9));
         };
         drawPlayerCard(878.f,wide(game.redName),Piece::Red,game.state==Game::Playing&&game.turn==Piece::Red);
         drawPlayerCard(1048.f,wide(game.blackName),Piece::Black,game.state==Game::Playing&&game.turn==Piece::Black);
-        if(game.state==Game::Playing)centeredText(timeString(game.turn==Piece::Red?game.redTime:game.blackTime),1043,180,38,sf::Color(36,20,9));
+        if(game.state==Game::Playing)centeredText(timeString(game.turn==Piece::Red?game.redTime:game.blackTime),1043,180,28,sf::Color(36,20,9));
         std::wstring status;if(game.state==Game::Playing)status=game.turn==Piece::Red?tr(L"LƯỢT ĐỎ",L"RED TURN"):tr(L"LƯỢT ĐEN",L"BLACK TURN");else if(game.state==Game::RedWins)status=tr(L"ĐỎ THẮNG!",L"RED WINS!");else if(game.state==Game::BlackWins)status=tr(L"ĐEN THẮNG!",L"BLACK WINS!");else if(game.state==Game::Draw)status=tr(L"VÁN HÒA",L"DRAW");else status=tr(L"HẾT GIỜ!",L"TIME UP!");
-        centeredText(status,1043,218,24,sf::Color(36,20,9));
-        centeredText(tr(L"LỊCH SỬ NƯỚC ĐI",L"MOVE HISTORY"),1043,288,24,sf::Color(36,20,9));
+        centeredText(status,1043,218,28,sf::Color(36,20,9));
+        centeredText(tr(L"LỊCH SỬ NƯỚC ĐI",L"MOVE HISTORY"),1043,288,28,sf::Color(36,20,9));
         rect(875,309,335,2,sf::Color(122,75,38));
-        rect(874,314,337,238,sf::Color(122,75,38));rect(878,318,329,230,sf::Color(246,230,203));
-        centeredText(tr(L"LƯỢT",L"NO."),914,331,15,sf::Color(36,20,9));centeredText(tr(L"ĐỎ",L"RED"),1017,331,15,sf::Color(36,20,9));centeredText(tr(L"ĐEN",L"BLACK"),1142,331,15,sf::Color(36,20,9));
+        rect(874,314,337,266,sf::Color(122,75,38));rect(878,318,329,258,sf::Color(246,230,203));
+        centeredText(tr(L"LƯỢT",L"NO."),914,331,20,sf::Color(36,20,9));centeredText(tr(L"ĐỎ",L"RED"),1017,331,20,sf::Color(36,20,9));centeredText(tr(L"ĐEN",L"BLACK"),1142,331,20,sf::Color(36,20,9));
         std::vector<std::wstring> moveNotation;
         moveNotation.reserve(game.moves.size());
         Board notationBoard;notationBoard.reset();
@@ -640,23 +747,23 @@ private:
         }
         int rows=int((moveNotation.size()+1)/2),first=std::max(0,rows-7);
         for(int r=first;r<rows;++r){
-            float y=357+(r-first)*27;
-            rect(878,y-2,329,25,r%2==0?sf::Color(246,230,203):sf::Color(223,194,152));
-            centeredText(std::to_wstring(r+1),914,y+10,16,sf::Color(36,20,9));
-            centeredText(moveNotation[2*r],1017,y+10,17,sf::Color(36,20,9));
-            if(2*r+1<int(moveNotation.size()))centeredText(moveNotation[2*r+1],1142,y+10,17,sf::Color(36,20,9));
+            float y=357+(r-first)*31;
+            rect(878,y-2,329,29,r%2==0?sf::Color(246,230,203):sf::Color(223,194,152));
+            centeredText(std::to_wstring(r+1),914,y+10,21,sf::Color(36,20,9));
+            centeredText(moveNotation[2*r],1017,y+10,21,sf::Color(36,20,9));
+            if(2*r+1<int(moveNotation.size()))centeredText(moveNotation[2*r+1],1142,y+10,21,sf::Color(36,20,9));
         }
         woodButton(tr(L"F5  LƯU VÁN",L"F5  SAVE"),870,705,330,55);woodButton(tr(L"ESC  VỀ MENU",L"ESC  MENU"),870,772,330,55);
         if(!saveNotice.empty()&&noticeClock.getElapsedTime().asSeconds()<3.5f){
             rect(873,847,342,49,sf::Color(43,29,20,240));
-            text(saveNotice,1043,859,16,noticeColor,true);
+            text(saveNotice,1043,859,20,noticeColor,true);
         }
         if(game.state!=Game::Playing){
             if(game.state==Game::Draw){
                 rect(80,330,610,205,sf::Color(26,18,13,225));
                 rect(80,330,610,3,sf::Color(212,175,55));rect(80,532,610,3,sf::Color(212,175,55));
                 rect(80,330,3,205,sf::Color(212,175,55));rect(687,330,3,205,sf::Color(212,175,55));
-                centeredText(tr(L"VÁN CỜ HÒA",L"DRAW"),385,390,24,sf::Color(243,229,171));
+                centeredText(tr(L"VÁN CỜ HÒA",L"DRAW"),385,390,28,sf::Color(243,229,171));
                 woodButton(tr(L"VÁN TIẾP",L"NEXT GAME"),145,455,220,58);
                 woodButton(tr(L"VỀ MENU",L"MAIN MENU"),395,455,220,58);
                 return;
@@ -666,7 +773,7 @@ private:
             rect(80,330,610,3,sf::Color(212,175,55));rect(80,532,610,3,sf::Color(212,175,55));
             rect(80,330,3,205,sf::Color(212,175,55));rect(687,330,3,205,sf::Color(212,175,55));
             const std::wstring result=redWon?tr(L"PHE ĐỎ THẮNG  -  PHE ĐEN THUA",L"RED WINS  -  BLACK LOSES"):tr(L"PHE ĐEN THẮNG  -  PHE ĐỎ THUA",L"BLACK WINS  -  RED LOSES");
-            centeredText(result,385,390,22,sf::Color(243,229,171));
+            centeredText(result,385,390,28,sf::Color(243,229,171));
             woodButton(tr(L"VÁN TIẾP",L"NEXT GAME"),145,455,220,58);
             woodButton(tr(L"VỀ MENU",L"MAIN MENU"),395,455,220,58);
         }
