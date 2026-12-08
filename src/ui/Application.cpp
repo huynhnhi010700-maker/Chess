@@ -45,7 +45,7 @@ public:
     }
     void run(){sf::Clock delta;while(window.isOpen()){
         float dt=std::min(delta.restart().asSeconds(),.1f);
-        sf::Event event;while(window.pollEvent(event)){if(event.type==sf::Event::Closed)window.close();else if(event.type==sf::Event::MouseMoved)mousePos={event.mouseMove.x,event.mouseMove.y};else if(event.type==sf::Event::TextEntered && screen==Setup)typeName(event.text.unicode);else if(event.type==sf::Event::KeyPressed)key(event.key.code);else if(event.type==sf::Event::MouseButtonPressed&&event.mouseButton.button==sf::Mouse::Left)click(event.mouseButton.x,event.mouseButton.y);}
+        sf::Event event;while(window.pollEvent(event)){if(event.type==sf::Event::Closed)window.close();else if(event.type==sf::Event::MouseMoved){const auto p=window.mapPixelToCoords({event.mouseMove.x,event.mouseMove.y});mousePos={int(p.x),int(p.y)};}else if(event.type==sf::Event::TextEntered && screen==Setup)typeName(event.text.unicode);else if(event.type==sf::Event::KeyPressed)key(event.key.code);else if(event.type==sf::Event::MouseButtonPressed&&event.mouseButton.button==sf::Mouse::Left)click(event.mouseButton.x,event.mouseButton.y);}
         if(screen==Result)resultElapsed+=dt;
         if(screen==Match&&game.state==Game::Playing){
             const Piece::Side turnBeforeTick=game.turn;
@@ -53,10 +53,10 @@ public:
             if(game.turn!=turnBeforeTick){resetSelection();botDelayClock.restart();}
             if(game.mode==Game::HumanVsAI&&game.turn==Piece::Black&&botDelayClock.getElapsedTime().asSeconds()>=0.65f){Move m=ai.choose(game.board,Piece::Black,difficulty);make(m);}
         }
-        window.clear(sf::Color(18,28,39));drawBackdrop();if(screen==Startup)drawStartup();else if(screen==Menu)drawMenu();else if(screen==Help)drawHelp();else if(screen==History)drawHistory();else if(screen==Settings)drawSettings();else if(screen==Result)drawResult();else if(screen==Setup)drawSetup();else drawMatch();window.display();
+        window.clear(sf::Color(18,28,39));drawBackdrop();if(screen==Startup)drawStartup();else if(screen==Menu)drawMenu();else if(screen==Help)drawHelp();else if(screen==About)drawAbout();else if(screen==History)drawHistory();else if(screen==Settings)drawSettings();else if(screen==Result)drawResult();else if(screen==Setup)drawSetup();else drawMatch();window.display();
     }}
 private:
-    enum Screen { Startup, Menu, Match, Help, History, Settings, Result, Setup };
+    enum Screen { Startup, Menu, Match, Help, About, History, Settings, Result, Setup };
     sf::RenderWindow window;
     sf::Font font;
     sf::Texture boardImage,landscape,backgroundOne,backgroundTwo;
@@ -124,9 +124,8 @@ private:
     }
     void coloredButton(const std::wstring& label,float x,float y,float w,float h,sf::Color base){
         const bool over=hit(mousePos.x,mousePos.y,x,y,w,h);
-        (void)base;
         rect(x+5,y+6,w,h,sf::Color(79,48,24,150));
-        sf::Color fill=over?sf::Color(185,58,48):sf::Color(166,44,33);
+        sf::Color fill=over?sf::Color(185,58,48):base;
         rect(x,y,w,h,fill);
         rect(x,y,w,4,sf::Color(92,22,15));rect(x,y+h-4,w,4,sf::Color(92,22,15));
         rect(x,y,4,h,sf::Color(92,22,15));rect(x+w-4,y,4,h,sf::Color(92,22,15));
@@ -274,7 +273,7 @@ private:
         if(selR>=0){for(const Move& m:options)if(m.tr==r&&m.tc==c){make(m);return;}}
         if(game.board.get(r,c).side==game.turn){selR=r;selC=c;options=game.board.legalFrom(r,c);}else resetSelection();}
     void key(sf::Keyboard::Key k){
-        if(k==sf::Keyboard::Escape){if(screen==Result&&resultElapsed<3.5f)return;screen=Menu;resetSelection();return;}
+        if(k==sf::Keyboard::Escape){if(screen==Result&&resultElapsed<3.5f)return;if(screen==About){screen=Menu;return;}screen=Menu;resetSelection();return;}
         if(screen==Setup){
             if(k==sf::Keyboard::Tab){editField=(editField+1)%3; if(menuMode==0&&editField==1)editField=2;}
             else if(k==sf::Keyboard::BackSpace){if(!entry[editField].empty())entry[editField].pop_back();}
@@ -326,6 +325,7 @@ private:
         if(screen==Menu){
             if(hit(x,y,1080,36,130,48)){window.close();return;}
             if(hit(x,y,980,36,90,48)){english=!english;saveSettings();return;}
+            if(hit(x,y,835,36,135,48)){screen=About;return;}
             if(hit(x,y,423,310,195,66)){menuMode=0;saveSettings();return;}
             if(hit(x,y,633,310,195,66)){menuMode=1;saveSettings();return;}
             if(menuMode==0)for(int i=0;i<3;++i)if(hit(x,y,405+i*143,450,135,58)){difficulty=i;saveSettings();return;}
@@ -340,16 +340,39 @@ private:
             else if(hit(x,y,685,590,210,62)){backgroundOneSelected=!backgroundOneSelected;saveSettings();}
             else if(hit(x,y,512,747,230,66)){screen=Menu;}
         }else if(screen==Help){if(hit(x,y,489,825,260,58))screen=Menu;}
+        else if(screen==About){
+            const sf::Vector2f point=window.mapPixelToCoords({x,y});
+            if(aboutBackButtonRect().contains(point)){screen=Menu;return;}
+        }
         else if(screen==History){
-            if(hit(x,y,697,758,220,66)){screen=Menu;return;}
-            if(hit(x,y,447,758,220,66)){if(selectedSave>=0&&selectedSave<int(historyFiles.size())){
+            const float rowStart=245.f+(770.f-(190.f*3.f+14.f*2.f))/2.f;
+            if(hit(x,y,rowStart+2.f*(190.f+14.f),758,190,66)){screen=Menu;return;}
+            if(hit(x,y,rowStart,758,190,66)){if(selectedSave>=0&&selectedSave<int(historyFiles.size())){
                 if(game.load(historyFiles[selectedSave])&&game.state==Game::Playing){ // Manually saved active game only
                     // Keep the saved clocks and active turn when resuming.
                     screen=Match;resultElapsed=0.f;resetSelection();savedEnd=false;namedSlot=std::filesystem::path(historyFiles[selectedSave]).filename().string();
                 }
             }return;}
-            if(hit(x,y,492,688,58,48)){historyPage=std::max(0,historyPage-1);return;}
-            if(hit(x,y,705,688,58,48)){if((historyPage+1)*6<int(historyFiles.size()))++historyPage;return;}
+            if(hit(x,y,rowStart+190.f+14.f,758,190,66)){
+                if(selectedSave>=0&&selectedSave<int(historyFiles.size())){
+                    const int deletedIndex=selectedSave;
+                    std::error_code ec;
+                    const bool removed=std::filesystem::remove(historyFiles[deletedIndex],ec);
+                    if(removed&&!ec){
+                        historyFiles=availableManualSaves();
+                        if(historyFiles.empty()){historyPage=0;selectedSave=0;}
+                        else{
+                            const int maxPage=(int(historyFiles.size())-1)/6;
+                            historyPage=std::clamp(historyPage,0,maxPage);
+                            selectedSave=std::clamp(deletedIndex,historyPage*6,std::min(int(historyFiles.size())-1,historyPage*6+5));
+                        }
+                    }
+                }
+                return;
+            }
+            const float pagerStart=245.f+(770.f-(54.f+14.f+72.f+14.f+54.f))/2.f;
+            if(hit(x,y,pagerStart,688,54,48)){historyPage=std::max(0,historyPage-1);return;}
+            if(hit(x,y,pagerStart+54.f+14.f+72.f+14.f,688,54,48)){if((historyPage+1)*6<int(historyFiles.size()))++historyPage;return;}
             for(int i=0;i<6;++i){int idx=historyPage*6+i;
                 if(idx<int(historyFiles.size())&&hit(x,y,310,225+i*71,640,58)){selectedSave=idx;return;}}
         }else if(screen==Result){
@@ -430,7 +453,7 @@ private:
         woodButton(tr(L"MENU CH\u00CDNH",L"MAIN MENU"),menuX,y,w,h);
     }
     void drawMenu(){
-        
+        woodButton(tr(L"THÔNG TIN",L"ABOUT"),835,36,135,48);
         button(english?L"VI":L"EN",980,36,90,48);button(tr(L"THOÁT",L"EXIT"),1080,36,130,48);
         panel(326,166,600,672);
         centeredText(tr(L"CHẾ ĐỘ CHƠI",L"GAME MODE"),626,222,40,sf::Color(110,30,20));
@@ -481,6 +504,52 @@ private:
         for(size_t i=0;i<lines.size();++i){bool head=i==0||i==3||i==9;text(lines[i],200,218+49*i,head?22:17,head?sf::Color(110,30,20):sf::Color(36,20,9));}
         button(tr(L"QUAY LẠI",L"BACK"),489,825,260,58);
     }
+    std::vector<std::wstring> aboutLines() const {
+        return {
+            tr(L"Trường: Đại Học Khoa Học Tự Nhiên, ĐHQG-HCM",L"University: University of Science, VNU-HCM"),
+            tr(L"Khoa: Khoa học Liên Ngành",L"Faculty: Interdisciplinary Science"),
+            tr(L"Giáo viên hướng dẫn: TS. Trương Toàn Thịnh",L"Instructor: Dr. Trương Toàn Thịnh"),
+            tr(L"Đồ án môn: Phương pháp lập trình hướng đối tượng 2",L"Course: Object-Oriented Programming Methods 2"),
+            tr(L"Đề tài: Game Cờ Tướng",L"Topic: Xiangqi Game"),
+            tr(L"Danh sách thành viên:",L"Team Members:"),
+            L"25310019 - Lượng Lê Na",
+            L"25310032 - Nguyễn Ngọc Hương Thảo",
+            L"25310036 - Đậu Hoàng Minh Thư",
+            L"25310041 - Lê Hà Mỹ Tiên",
+            L"25310062 - Bùi Huỳnh Nhi"
+        };
+    }
+    sf::FloatRect aboutPanelRect() const {
+        float contentWidth=0.f;
+        for(const auto& line:aboutLines()){
+            const unsigned size=27,logical=std::max(9u,unsigned(size*.67f));
+            sf::Text measured(line,font,logical);
+            contentWidth=std::max(contentWidth,measured.getLocalBounds().width*float(size)/float(logical));
+        }
+        const float width=std::clamp(contentWidth+100.f,680.f,1100.f);
+        constexpr float height=600.f;
+        return sf::FloatRect((1250.f-width)/2.f,(940.f-height)/2.f,width,height);
+    }
+    sf::FloatRect aboutBackButtonRect() const {
+        const sf::FloatRect bounds=aboutPanelRect();
+        constexpr float width=260.f,height=58.f,bottomInset=30.f;
+        return sf::FloatRect(bounds.left+(bounds.width-width)/2.f,
+                             bounds.top+bounds.height-bottomInset-height,width,height);
+    }
+    void drawAbout(){
+        const sf::FloatRect bounds=aboutPanelRect();
+        const auto lines=aboutLines();
+        panel(bounds.left,bounds.top,bounds.width,bounds.height);
+        text(tr(L"THÔNG TIN",L"ABOUT"),625,bounds.top+30.f,34,sf::Color(110,30,20),true);
+        const float contentX=bounds.left+50.f;
+        for(size_t i=0;i<5;++i)
+            text(lines[i],contentX,bounds.top+86.f+36.f*float(i),20,sf::Color(36,20,9));
+        text(lines[5],contentX,bounds.top+268.f,23,sf::Color(110,30,20));
+        for(size_t i=0;i<5;++i)
+            text(lines[6+i],contentX,bounds.top+308.f+36.f*float(i),20,sf::Color(36,20,9));
+        const sf::FloatRect back=aboutBackButtonRect();
+        woodButton(tr(L"QUAY LẠI",L"BACK"),back.left,back.top,back.width,back.height);
+    }
     void drawHistory(){
         panel(245,108,770,740);
         text(tr(L"TẢI VÁN CŨ",L"LOAD GAME"),625,138,32,sf::Color(110,30,20),true);
@@ -492,10 +561,14 @@ private:
             else {Game preview;if(preview.load(historyFiles[idx]))label=wide(preview.saveLabel)+L"  ("+wide(preview.redName)+L" - "+wide(preview.blackName)+L")";}
             button(label,310,225+i*71,640,58,idx==selectedSave);
         }
-        button(L"<",492,688,58,48);button(L">",705,688,58,48);
-        text(std::to_wstring(historyPage+1),628,700,19,sf::Color(36,20,9),true);
-        button(tr(L"TẢI ĐÃ CHỌN",L"LOAD SELECTED"),447,758,220,66);
-        button(tr(L"QUAY LẠI",L"BACK"),697,758,220,66);
+        const float pagerStart=245.f+(770.f-(54.f+14.f+72.f+14.f+54.f))/2.f;
+        button(L"<",pagerStart,688,54,48);
+        text(std::to_wstring(historyPage+1),pagerStart+54.f+14.f+36.f,700,19,sf::Color(36,20,9),true);
+        button(L">",pagerStart+54.f+14.f+72.f+14.f,688,54,48);
+        const float rowStart=245.f+(770.f-(190.f*3.f+14.f*2.f))/2.f;
+        button(tr(L"TẢI VÁN",L"LOAD"),rowStart,758,190,66);
+        coloredButton(tr(L"XÓA VÁN",L"DELETE"),rowStart+190.f+14.f,758,190,66,sf::Color(166,44,33));
+        button(tr(L"QUAY LẠI",L"BACK"),rowStart+2.f*(190.f+14.f),758,190,66);
     }
     void drawResult(){
         // Show the original red autumn pixel-art unobstructed first.
