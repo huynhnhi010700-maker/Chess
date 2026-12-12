@@ -13,7 +13,9 @@ namespace {
 Piece::Side opposite(Piece::Side p){return p==Piece::Red?Piece::Black:Piece::Red;}
 int value(Piece::Type t){switch(t){case Piece::General:return 20000;case Piece::Rook:return 900;case Piece::Cannon:return 450;case Piece::Horse:return 420;case Piece::Elephant:return 200;case Piece::Advisor:return 200;case Piece::Soldier:return 100;default:return 0;}}
 }
-void Game::start(Mode m,float seconds){board.reset();turn=Piece::Red;mode=m;state=Playing;redTime=seconds;blackTime=seconds;log.clear();moves.clear();hasLast=false;}
+void Game::initialize(Mode m,float seconds){turn=Piece::Red;mode=m;state=Playing;redTime=seconds;blackTime=seconds;log.clear();moves.clear();hasLast=false;}
+void Game::start(Mode m,float seconds){board.reset();initialize(m,seconds);}
+void Game::startEmpty(Mode m,float seconds){board.clear();initialize(m,seconds);}
 bool Game::isThreefoldRepetition()const{
     Board position;position.reset();
     Piece::Side side=Piece::Red;

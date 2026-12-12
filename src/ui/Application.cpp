@@ -47,7 +47,15 @@ public:
     void run(){sf::Clock delta;while(window.isOpen()){
         float dt=std::min(delta.restart().asSeconds(),.1f);
         sf::Event event;while(window.pollEvent(event)){if(event.type==sf::Event::Closed)window.close();else if(event.type==sf::Event::MouseMoved){const auto p=window.mapPixelToCoords({event.mouseMove.x,event.mouseMove.y});mousePos={int(p.x),int(p.y)};}else if(event.type==sf::Event::TextEntered && screen==Setup)typeName(event.text.unicode);else if(event.type==sf::Event::KeyPressed)key(event.key.code);else if(event.type==sf::Event::MouseButtonPressed&&event.mouseButton.button==sf::Mouse::Left)click(event.mouseButton.x,event.mouseButton.y);}
-        if(screen==Match&&game.state==Game::Playing){
+        update(dt);
+        window.clear(sf::Color(18,28,39));drawBackdrop();if(screen==Startup)drawStartup();else if(screen==Menu)drawMenu();else if(screen==PuzzleSelect)drawPuzzleSelect();else if(screen==Help)drawHelp();else if(screen==About)drawAbout();else if(screen==History)drawHistory();else if(screen==Settings)drawSettings();else if(screen==Result){drawMatch();drawResult();}else if(screen==Setup)drawSetup();else drawMatch();window.display();
+    }}
+    void update(float dt){
+        if(isAnimatingMove_){
+            animElapsed_+=dt;
+            if(animElapsed_>=animDuration_){animElapsed_=animDuration_;isAnimatingMove_=false;}
+        }
+        if(screen==Match&&game.state==Game::Playing&&!showExitConfirmModal_){
             matchElapsed+=dt;
             const Piece::Side turnBeforeTick=game.turn;
             if(!puzzleMode_){
@@ -59,10 +67,9 @@ public:
             }
             if(game.turn!=turnBeforeTick){resetSelection();botDelayClock.restart();}
             if(game.state!=Game::Playing)endMatch();
-            else if(game.mode==Game::HumanVsAI&&game.turn==Piece::Black&&botDelayClock.getElapsedTime().asSeconds()>=0.65f){Move m=ai.choose(game.board,Piece::Black,puzzleMode_?puzzleInfo(selectedPuzzle_).difficulty:difficulty);make(m);}
+            else if(!isAnimatingMove_&&game.mode==Game::HumanVsAI&&game.turn==Piece::Black&&botDelayClock.getElapsedTime().asSeconds()>=0.65f){Move m=ai.choose(game.board,Piece::Black,puzzleMode_?puzzleInfo(selectedPuzzle_).difficulty:difficulty);make(m);}
         }
-        window.clear(sf::Color(18,28,39));drawBackdrop();if(screen==Startup)drawStartup();else if(screen==Menu)drawMenu();else if(screen==PuzzleSelect)drawPuzzleSelect();else if(screen==Help)drawHelp();else if(screen==About)drawAbout();else if(screen==History)drawHistory();else if(screen==Settings)drawSettings();else if(screen==Result){drawMatch();drawResult();}else if(screen==Setup)drawSetup();else drawMatch();window.display();
-    }}
+    }
 private:
     enum Screen { Startup, Menu, PuzzleSelect, Match, Help, About, History, Settings, Result, Setup };
     sf::RenderWindow window;
@@ -87,6 +94,13 @@ private:
     bool savedEnd=false;
     bool isBoardFlipped_=false;
     bool puzzleMode_=false,puzzleSolved_=false;
+    bool hasUnsavedChanges_=false;
+    bool showExitConfirmModal_=false;
+    bool isAnimatingMove_=false;
+    int animFromRow_=0,animFromCol_=0,animToRow_=0,animToCol_=0;
+    float animElapsed_=0.0f,animDuration_=0.16f;
+    Piece::Type animPieceType_=Piece::Empty;
+    Piece::Side animPieceSide_=Piece::None;
     int selectedPuzzle_=0,puzzleRedMoves_=0;
     float matchElapsed=0.f;
     std::wstring resultReason;
@@ -221,6 +235,7 @@ private:
         }
         const auto destination=manualDirectory()/std::filesystem::path(namedSlot).filename();
         const bool ok=game.save(destination.string());
+        if(ok)hasUnsavedChanges_=false;
         notify(ok?tr(L"ĐÃ LƯU VÁN THÀNH CÔNG",L"GAME SAVED"):
                   tr(L"LƯU THẤT BẠI - KIỂM TRA QUYỀN GHI",L"SAVE FAILED - CHECK FILE PERMISSIONS"),ok);
         std::cout<<"Manual save: "<<destination.string()<<" -> "<<(ok?"OK":"FAILED")<<"\n";
@@ -339,7 +354,10 @@ private:
         game.saveLabel=utf8(label);
     }
     void resetSelection(){selR=-1;selC=-1;options.clear();}
-    void newMatch(Game::Mode m){botDelayClock.restart();game.start(m,120);namedSlot.clear();resetSelection();savedEnd=false;saveNotice.clear();resultReason.clear();matchElapsed=0.f;isBoardFlipped_=false;puzzleMode_=false;puzzleSolved_=false;puzzleRedMoves_=0;cursorR=9;cursorC=4;screen=Match;std::cout<<"New match: 120s per turn.\n";}
+    void resetMoveAnimation(){isAnimatingMove_=false;animFromRow_=animFromCol_=animToRow_=animToCol_=0;animElapsed_=0.f;animPieceType_=Piece::Empty;animPieceSide_=Piece::None;}
+    void prepareMatchUi(){botDelayClock.restart();namedSlot.clear();resetSelection();resetMoveAnimation();savedEnd=false;hasUnsavedChanges_=false;showExitConfirmModal_=false;saveNotice.clear();resultReason.clear();matchElapsed=0.f;isBoardFlipped_=false;puzzleMode_=false;puzzleSolved_=false;puzzleRedMoves_=0;cursorR=9;cursorC=4;screen=Match;}
+    void newMatch(Game::Mode m){game.start(m,120);prepareMatchUi();std::cout<<"New match: 120s per turn.\n";}
+    void newPuzzleMatch(Game::Mode m){game.startEmpty(m,120);prepareMatchUi();std::cout<<"New puzzle: empty board.\n";}
     void endMatch(){
         if(game.state==Game::Playing||savedEnd)return;
         if(resultReason.empty()){
@@ -390,36 +408,58 @@ private:
     }
     void startPuzzle(int index){
         selectedPuzzle_=std::clamp(index,0,4);
-        newMatch(Game::HumanVsAI);
+        newPuzzleMatch(Game::HumanVsAI);
         puzzleMode_=true;puzzleSolved_=false;puzzleRedMoves_=0;resultReason.clear();menuMode=0;
         game.redName=utf8(tr(L"Người chơi",L"Player"));game.blackName=utf8(tr(L"Máy",L"Bot"));game.saveLabel=utf8(puzzleInfo(selectedPuzzle_).vi);
-        game.board.reset();
-        auto put=[&](int r,int c,Piece::Type type,Piece::Side side){game.board.set(r,c,Piece(type,side));};
+        // Puzzle positions replace the normal 32-piece setup entirely.
+        game.board.clear();
+        bool overlappingPieces=false;
+        auto put=[&](int r,int c,Piece::Type type,Piece::Side side){
+            if(game.board.get(r,c).side!=Piece::None)overlappingPieces=true;
+            game.board.set(r,c,Piece(type,side));
+        };
         switch(selectedPuzzle_){
         case 0:
             put(0,3,Piece::General,Piece::Black);put(1,4,Piece::Advisor,Piece::Black);
             put(9,5,Piece::General,Piece::Red);put(1,5,Piece::Rook,Piece::Red);put(3,5,Piece::Rook,Piece::Red);put(3,3,Piece::Soldier,Piece::Red);
             break;
         case 1:
-            put(0,4,Piece::General,Piece::Black);put(1,3,Piece::Advisor,Piece::Black);put(1,5,Piece::Advisor,Piece::Black);
+            put(0,4,Piece::General,Piece::Black);put(0,3,Piece::Advisor,Piece::Black);put(0,5,Piece::Advisor,Piece::Black);
             put(9,4,Piece::General,Piece::Red);put(2,3,Piece::Rook,Piece::Red);put(3,5,Piece::Rook,Piece::Red);put(4,4,Piece::Horse,Piece::Red);
             break;
         case 2:
-            put(0,4,Piece::General,Piece::Black);put(1,4,Piece::Advisor,Piece::Black);put(1,3,Piece::Advisor,Piece::Black);
+            put(0,4,Piece::General,Piece::Black);put(1,4,Piece::Advisor,Piece::Black);put(2,3,Piece::Advisor,Piece::Black);
             put(9,4,Piece::General,Piece::Red);put(2,4,Piece::Rook,Piece::Red);put(3,6,Piece::Horse,Piece::Red);put(3,3,Piece::Soldier,Piece::Red);
             break;
         case 3:
-            put(0,4,Piece::General,Piece::Black);put(1,3,Piece::Advisor,Piece::Black);put(1,4,Piece::Advisor,Piece::Black);
+            put(0,4,Piece::General,Piece::Black);put(0,3,Piece::Advisor,Piece::Black);put(1,4,Piece::Advisor,Piece::Black);
             put(9,4,Piece::General,Piece::Red);put(2,2,Piece::Cannon,Piece::Red);put(2,6,Piece::Cannon,Piece::Red);put(3,4,Piece::Rook,Piece::Red);put(4,4,Piece::Soldier,Piece::Red);
             break;
         default:
-            put(0,4,Piece::General,Piece::Black);put(1,3,Piece::Advisor,Piece::Black);put(1,5,Piece::Advisor,Piece::Black);
+            put(0,4,Piece::General,Piece::Black);put(0,3,Piece::Advisor,Piece::Black);put(0,5,Piece::Advisor,Piece::Black);
             put(9,4,Piece::General,Piece::Red);put(2,2,Piece::Cannon,Piece::Red);put(3,3,Piece::Horse,Piece::Red);put(3,5,Piece::Rook,Piece::Red);put(4,4,Piece::Soldier,Piece::Red);
             break;
         }
         game.turn=Piece::Red;game.state=Game::Playing;game.redTime=game.blackTime=120.f;game.moves.clear();game.log.clear();game.hasLast=false;
-        if(!game.board.hasGeneral(Piece::Red)||!game.board.hasGeneral(Piece::Black)||game.board.inCheck(Piece::Red)||game.board.inCheck(Piece::Black)){
-            std::cerr<<"Invalid initial puzzle position: "<<selectedPuzzle_+1<<"\n";
+        static constexpr int expectedPieceCounts[]={6,7,7,8,8};
+        int redGenerals=0,blackGenerals=0,pieceCount=0;
+        bool invalidPiecePlacement=false;
+        for(int r=0;r<10;++r)for(int c=0;c<9;++c){
+            const Piece piece=game.board.get(r,c);
+            if(piece.side!=Piece::None)++pieceCount;
+            if(piece.type==Piece::General){
+                if(piece.side==Piece::Red){++redGenerals;if(r<7||r>9||c<3||c>5)invalidPiecePlacement=true;}
+                else if(piece.side==Piece::Black){++blackGenerals;if(r>2||c<3||c>5)invalidPiecePlacement=true;}
+            }
+            if(piece.type==Piece::Advisor){
+                const int palaceRow=piece.side==Piece::Red?r-7:r;
+                const bool validAdvisorSquare=(palaceRow==0||palaceRow==2)?(c==3||c==5):(palaceRow==1&&c==4);
+                if(!validAdvisorSquare)invalidPiecePlacement=true;
+            }
+            if(piece.type==Piece::Elephant&&(piece.side==Piece::Red?r<5:r>4))invalidPiecePlacement=true;
+        }
+        if(overlappingPieces||pieceCount!=expectedPieceCounts[selectedPuzzle_]||redGenerals!=1||blackGenerals!=1||invalidPiecePlacement||game.board.inCheck(Piece::Red)||game.board.inCheck(Piece::Black)){
+            std::cerr<<"Invalid initial puzzle position: "<<selectedPuzzle_+1<<" (pieces="<<pieceCount<<")\n";
             puzzleMode_=false;screen=PuzzleSelect;resetSelection();
         }
     }
@@ -428,8 +468,10 @@ private:
         resetSelection();savedEnd=true;screen=Result;
     }
     void make(const Move& m){
-        const Piece::Side movingSide=game.turn;Piece captured=game.board.get(m.tr,m.tc);
+        const Piece movingPiece=game.board.get(m.fr,m.fc);const Piece::Side movingSide=game.turn;Piece captured=game.board.get(m.tr,m.tc);
         if(game.makeMove(m)){
+            isAnimatingMove_=true;animFromRow_=m.fr;animFromCol_=m.fc;animToRow_=m.tr;animToCol_=m.tc;animElapsed_=0.f;animPieceType_=movingPiece.type;animPieceSide_=movingPiece.side;
+            if(!puzzleMode_)hasUnsavedChanges_=true;
             botDelayClock.restart();if(effectsEnabled){sound.stop();sound.setBuffer(captured.side==Piece::None?clickBuffer:captureBuffer);sound.setVolume(75.f);sound.play();}
             resetSelection();cursorR=m.tr;cursorC=m.tc;if(!game.log.empty())std::cout<<game.log.back()<<"\n";
             if(puzzleMode_){
@@ -442,11 +484,17 @@ private:
             }else endMatch();
         }
     }
-    void select(int r,int c){if(game.state!=Game::Playing)return;if(game.mode==Game::HumanVsAI&&game.turn!=Piece::Red)return;
+    void select(int r,int c){if(isAnimatingMove_||game.state!=Game::Playing)return;if(game.mode==Game::HumanVsAI&&game.turn!=Piece::Red)return;
         if(selR>=0){for(const Move& m:options)if(m.tr==r&&m.tc==c){make(m);return;}}
         if(game.board.get(r,c).side==game.turn){selR=r;selC=c;options=game.board.legalFrom(r,c);}else resetSelection();}
+    void leaveMatchToMenu(){showExitConfirmModal_=false;puzzleMode_=false;screen=Menu;resetSelection();resetMoveAnimation();}
+    void requestMatchExit(){
+        if(screen==Match&&!puzzleMode_&&game.state==Game::Playing&&hasUnsavedChanges_){showExitConfirmModal_=true;return;}
+        leaveMatchToMenu();
+    }
     void key(sf::Keyboard::Key k){
-        if(k==sf::Keyboard::Escape){if(screen==Result)return;if(screen==PuzzleSelect){screen=Menu;return;}if(screen==About){closeAbout();return;}if(screen==Setup){screen=setupReturnScreen;return;}if(screen==Match&&puzzleMode_)puzzleMode_=false;screen=Menu;resetSelection();return;}
+        if(showExitConfirmModal_){if(k==sf::Keyboard::Escape)showExitConfirmModal_=false;return;}
+        if(k==sf::Keyboard::Escape){if(screen==Result)return;if(screen==PuzzleSelect){screen=Menu;return;}if(screen==About){closeAbout();return;}if(screen==Setup){screen=setupReturnScreen;return;}if(screen==Match){requestMatchExit();return;}screen=Menu;resetSelection();return;}
         if(screen==Setup){
             if(k==sf::Keyboard::Tab){editField=(editField+1)%3; if(menuMode==0&&editField==1)editField=2;}
             else if(k==sf::Keyboard::BackSpace){if(!(editField==1&&menuMode==0)&&!entry[editField].empty()){entry[editField].pop_back();if(editField==2)saveNameEdited=true;}}
@@ -472,7 +520,7 @@ private:
     void loadLast(){
         auto saves=availableManualSaves();
         if(saves.empty()||!game.load(saves.front())){openSetup(true,Startup);return;}
-        screen=Match;matchElapsed=0.f;resultReason.clear();puzzleMode_=false;resetSelection();savedEnd=false;
+        screen=Match;matchElapsed=0.f;resultReason.clear();puzzleMode_=false;resetSelection();resetMoveAnimation();savedEnd=false;hasUnsavedChanges_=false;showExitConfirmModal_=false;
         namedSlot=std::filesystem::path(saves.front()).filename().string();
     }
     // The startup Replay button resumes the most recent MANUAL checkpoint only.
@@ -484,6 +532,14 @@ private:
         historyPage=0;selectedSave=0;screen=History;
     }
     void click(int x,int y){
+        if(showExitConfirmModal_){
+            const sf::Vector2f point=window.mapPixelToCoords({x,y});
+            if(exitSaveButtonRect().contains(point)){
+                if(saveCurrent())leaveMatchToMenu();
+            }else if(exitSkipButtonRect().contains(point))leaveMatchToMenu();
+            else if(exitCancelButtonRect().contains(point))showExitConfirmModal_=false;
+            return;
+        }
         if(screen==Setup){
             if(allowModeSelectInMatchDetails_&&hit(x,y,363,194,250,58)){menuMode=0;entry[1]=tr(L"Máy",L"Bot");if(editField==1)editField=0;saveSettings();}
             else if(allowModeSelectInMatchDetails_&&hit(x,y,633,194,250,58)){menuMode=1;if(entry[1]==tr(L"Máy",L"Bot"))entry[1].clear();saveSettings();}
@@ -544,7 +600,7 @@ private:
             if(hit(x,y,rowStart,758,190,66)){if(selectedSave>=0&&selectedSave<int(historyFiles.size())){
                 if(game.load(historyFiles[selectedSave])&&game.state==Game::Playing){ // Manually saved active game only
                     // Keep the saved clocks and active turn when resuming.
-                    screen=Match;matchElapsed=0.f;resultReason.clear();puzzleMode_=false;resetSelection();savedEnd=false;namedSlot=std::filesystem::path(historyFiles[selectedSave]).filename().string();
+                    screen=Match;matchElapsed=0.f;resultReason.clear();puzzleMode_=false;resetSelection();resetMoveAnimation();savedEnd=false;hasUnsavedChanges_=false;showExitConfirmModal_=false;namedSlot=std::filesystem::path(historyFiles[selectedSave]).filename().string();
                 }
             }return;}
             if(hit(x,y,rowStart+190.f+14.f,758,190,66)){
@@ -576,7 +632,7 @@ private:
                 else replayMatch();
                 return;
             }
-            if(resultMenuRect().contains(point)){puzzleMode_=false;screen=Menu;resetSelection();return;}
+            if(resultMenuRect().contains(point)){puzzleMode_=false;screen=Menu;resetSelection();resetMoveAnimation();return;}
             return;
         }else if(screen==Match){
             if(game.state!=Game::Playing)return;
@@ -584,9 +640,9 @@ private:
             if(matchFlipRect().contains(point)){isBoardFlipped_=!isBoardFlipped_;return;}
             if(matchResignRect().contains(point)){resign();return;}
             if(matchSaveRect().contains(point)){if(puzzleMode_)startPuzzle(selectedPuzzle_);else saveCurrent();return;}
-            if(matchMenuRect().contains(point)){puzzleMode_=false;screen=Menu;resetSelection();return;}
+            if(matchMenuRect().contains(point)){requestMatchExit();return;}
             const int viewCol=int(std::round((point.x-bx-ox)/step)),viewRow=int(std::round((point.y-by-oy)/step));
-            if(game.board.inBounds(viewRow,viewCol)){const float px=bx+ox+viewCol*step,py=by+oy+viewRow*step;
+            if(!isAnimatingMove_&&game.board.inBounds(viewRow,viewCol)){const float px=bx+ox+viewCol*step,py=by+oy+viewRow*step;
                 if(std::abs(point.x-px)<=36&&std::abs(point.y-py)<=36){const auto board=viewToBoard(viewRow,viewCol);cursorR=board.first;cursorC=board.second;select(board.first,board.second);}}
         }
     }
@@ -598,6 +654,17 @@ private:
     sf::FloatRect matchResignRect() const {return sf::FloatRect(rightColumnCenteredLeft(330.f)+172.f,631.f,158.f,48.f);}
     sf::FloatRect matchSaveRect() const {return sf::FloatRect(rightColumnCenteredLeft(330.f),716.f,330.f,48.f);}
     sf::FloatRect matchMenuRect() const {return sf::FloatRect(rightColumnCenteredLeft(330.f),801.f,330.f,48.f);}
+    sf::FloatRect exitConfirmPanelRect() const {
+        const sf::Vector2f center=window.getView().getCenter();
+        return sf::FloatRect(center.x-375.f,center.y-160.f,750.f,320.f);
+    }
+    sf::FloatRect exitModalButtonRect(int index) const {
+        const sf::FloatRect panel=exitConfirmPanelRect();
+        return sf::FloatRect(panel.left+54.f+index*214.f,panel.top+226.f,202.f,58.f);
+    }
+    sf::FloatRect exitSaveButtonRect() const {return exitModalButtonRect(0);}
+    sf::FloatRect exitSkipButtonRect() const {return exitModalButtonRect(1);}
+    sf::FloatRect exitCancelButtonRect() const {return exitModalButtonRect(2);}
     sf::FloatRect resultReplayRect() const {return sf::FloatRect(365.f,666.f,230.f,58.f);}
     sf::FloatRect resultMenuRect() const {return sf::FloatRect(655.f,666.f,230.f,58.f);}
     sf::FloatRect resultPanelRect() const {return sf::FloatRect(235.f,190.f,780.f,560.f);}
@@ -875,6 +942,26 @@ private:
         woodButton(tr(L"VỀ MENU",L"MAIN MENU"),menu.left,menu.top,menu.width,menu.height,23);
     }
     void drawCircle(float x,float y,float radius,sf::Color fill,sf::Color outline,float border){sf::CircleShape s(radius);s.setPosition(x-radius,y-radius);s.setFillColor(fill);s.setOutlineColor(outline);s.setOutlineThickness(border);window.draw(s);}
+    void drawExitModalButton(const std::wstring& label,const sf::FloatRect& bounds,sf::Color fill,sf::Color hoverFill,sf::Color border,sf::Color textColor){
+        const bool over=bounds.contains(static_cast<float>(mousePos.x),static_cast<float>(mousePos.y));
+        rect(bounds.left,bounds.top,bounds.width,bounds.height,over?hoverFill:fill);
+        rect(bounds.left,bounds.top,bounds.width,3.f,border);rect(bounds.left,bounds.top+bounds.height-3.f,bounds.width,3.f,border);
+        rect(bounds.left,bounds.top,3.f,bounds.height,border);rect(bounds.left+bounds.width-3.f,bounds.top,3.f,bounds.height,border);
+        fittedCenteredText(label,bounds.left+bounds.width/2.f,bounds.top+bounds.height/2.f,bounds.width-12.f,22,textColor);
+    }
+    void drawExitConfirmModal(){
+        const sf::Vector2f topLeft=window.mapPixelToCoords({0,0});
+        const sf::Vector2f bottomRight=window.mapPixelToCoords({static_cast<int>(window.getSize().x),static_cast<int>(window.getSize().y)});
+        rect(topLeft.x,topLeft.y,bottomRight.x-topLeft.x,bottomRight.y-topLeft.y,sf::Color(0,0,0,130));
+        const sf::FloatRect panel=exitConfirmPanelRect();
+        rect(panel.left,panel.top,panel.width,panel.height,sf::Color(122,75,38));
+        rect(panel.left+3.f,panel.top+3.f,panel.width-6.f,panel.height-6.f,sf::Color(234,210,172,245));
+        fittedCenteredText(tr(L"THOÁT VÁN ĐẤU?",L"LEAVE MATCH?"),panel.left+panel.width/2.f,panel.top+66.f,panel.width-48.f,34,sf::Color(110,30,20));
+        fittedCenteredText(tr(L"Bạn có muốn lưu ván trước khi thoát không?",L"Save current match before leaving?"),panel.left+panel.width/2.f,panel.top+142.f,panel.width-54.f,23,sf::Color(36,20,9));
+        drawExitModalButton(tr(L"LƯU & THOÁT",L"SAVE & EXIT"),exitSaveButtonRect(),sf::Color(166,44,33),sf::Color(185,58,48),sf::Color(92,22,15),sf::Color(247,232,206));
+        drawExitModalButton(tr(L"THOÁT",L"EXIT"),exitSkipButtonRect(),sf::Color(200,150,90),sf::Color(217,170,112),sf::Color(110,64,30),sf::Color(36,20,9));
+        drawExitModalButton(tr(L"HỦY",L"CANCEL"),exitCancelButtonRect(),sf::Color(215,188,145),sf::Color(227,204,166),sf::Color(122,75,38),sf::Color(36,20,9));
+    }
     void drawMatch(){
         
         const sf::Texture& boardTex=boardImage;
@@ -886,7 +973,10 @@ private:
         if(selR>=0){const auto selected=boardToView(selR,selC);drawCircle(bx+ox+selected.second*step,by+oy+selected.first*step,35,sf::Color(100,217,180,45),sf::Color(86,232,180),3);for(const Move& m:options){auto p=game.board.get(m.tr,m.tc);const auto target=boardToView(m.tr,m.tc);drawCircle(bx+ox+target.second*step,by+oy+target.first*step,p.side==Piece::None?12:31,sf::Color(50,198,136,165),sf::Color(28,147,108,210),2);}}
         const auto cursor=boardToView(cursorR,cursorC);
         drawCircle(bx+ox+cursor.second*step,by+oy+cursor.first*step,38,sf::Color::Transparent,sf::Color(46,159,232,240),3);
-        for(int r=0;r<10;++r)for(int c=0;c<9;++c){Piece p=game.board.get(r,c);if(p.side==Piece::None)continue;const auto view=boardToView(r,c);const sf::Texture& pieceTex=pieces[p.side==Piece::Red?0:1][p.type];sf::Sprite sprite(pieceTex);sprite.setScale(70.0f/pieceTex.getSize().x,70.0f/pieceTex.getSize().y);sprite.setOrigin(pieceTex.getSize().x/2.f,pieceTex.getSize().y/2.f);sprite.setPosition(bx+ox+view.second*step,by+oy+view.first*step);window.draw(sprite);}
+        for(int r=0;r<10;++r)for(int c=0;c<9;++c){
+            if(isAnimatingMove_&&r==animToRow_&&c==animToCol_)continue;
+            Piece p=game.board.get(r,c);if(p.side==Piece::None)continue;const auto view=boardToView(r,c);const sf::Texture& pieceTex=pieces[p.side==Piece::Red?0:1][p.type];sf::Sprite sprite(pieceTex);sprite.setScale(70.0f/pieceTex.getSize().x,70.0f/pieceTex.getSize().y);sprite.setOrigin(pieceTex.getSize().x/2.f,pieceTex.getSize().y/2.f);sprite.setPosition(bx+ox+view.second*step,by+oy+view.first*step);window.draw(sprite);
+        }
         if(game.hasLast){for(auto rc: {std::pair<int,int>(game.lastMove.fr,game.lastMove.fc),std::pair<int,int>(game.lastMove.tr,game.lastMove.tc)}){const auto view=boardToView(rc.first,rc.second);drawCircle(bx+ox+view.second*step,by+oy+view.first*step,35,sf::Color(226,168,59,28),sf::Color(226,168,59,150),4);}}
         if(game.state==Game::Playing&&game.board.inCheck(game.turn)){
             for(int r=0;r<10;++r)for(int c=0;c<9;++c){const Piece p=game.board.get(r,c);if(p.side==game.turn&&p.type==Piece::General){
@@ -894,6 +984,17 @@ private:
                 const auto pulse=static_cast<sf::Uint8>(105.f+75.f*(.5f+.5f*std::sin(matchElapsed*3.2f)));
                 drawCircle(bx+ox+view.second*step,by+oy+view.first*step,39,sf::Color::Transparent,sf::Color(166,44,33,pulse),5);
             }}
+        }
+        if(isAnimatingMove_&&animPieceSide_!=Piece::None&&animPieceType_!=Piece::Empty){
+            const auto from=boardToView(animFromRow_,animFromCol_),to=boardToView(animToRow_,animToCol_);
+            const float progress=std::clamp(animElapsed_/std::max(animDuration_,0.001f),0.f,1.f);
+            const float eased=1.f-std::pow(1.f-progress,3.f);
+            const float fromX=bx+ox+from.second*step,fromY=by+oy+from.first*step;
+            const float toX=bx+ox+to.second*step,toY=by+oy+to.first*step;
+            const float x=fromX+(toX-fromX)*eased,y=fromY+(toY-fromY)*eased;
+            sf::CircleShape shadow(29.f);shadow.setScale(1.08f,.62f);shadow.setOrigin(29.f,29.f);shadow.setFillColor(sf::Color(36,20,9,65));shadow.setPosition(x+5.f,y+9.f);window.draw(shadow);
+            const sf::Texture& pieceTex=pieces[animPieceSide_==Piece::Red?0:1][animPieceType_];
+            sf::Sprite movingSprite(pieceTex);movingSprite.setScale(74.2f/pieceTex.getSize().x,74.2f/pieceTex.getSize().y);movingSprite.setOrigin(pieceTex.getSize().x/2.f,pieceTex.getSize().y/2.f);movingSprite.setPosition(x,y);window.draw(movingSprite);
         }
         rect(858,18,370,906,sf::Color(122,75,38));rect(862,22,362,898,sf::Color(234,210,172));
         centeredText(tr(L"CỜ TƯỚNG",L"XIANGQI"),1043,60,38,sf::Color(36,20,9));
@@ -962,6 +1063,7 @@ private:
             rect(noticeX+2.f,noticeY+2.f,noticeWidth-4.f,noticeHeight-4.f,noticeFill);
             fittedCenteredText(saveNotice,noticeX+noticeWidth/2.f,noticeY+noticeHeight/2.f,noticeWidth-16.f,21,sf::Color(247,232,206));
         }
+        if(showExitConfirmModal_)drawExitConfirmModal();
 
     }
 };

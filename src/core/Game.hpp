@@ -17,6 +17,7 @@ public:
     Move lastMove;
     bool hasLast=false;
     void start(Mode m,float seconds);
+    void startEmpty(Mode m,float seconds);
     bool makeMove(const Move& m);
     void tick(float seconds);
     bool save(const std::string& path)const;
@@ -25,6 +26,7 @@ public:
     static std::string notation(const Move& m,const Piece& p,const Piece& captured);
     static std::string stateName(State s);
 private:
+    void initialize(Mode m,float seconds);
     bool isThreefoldRepetition()const;
     bool hasMatingMaterial(Piece::Side side)const;
 };

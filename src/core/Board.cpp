@@ -22,8 +22,9 @@ Board::Board(){reset();}
 bool Board::inBounds(int r,int c)const{return r>=0&&r<10&&c>=0&&c<9;}
 Piece Board::get(int r,int c)const{return inBounds(r,c)?cells[r][c]:Piece();}
 void Board::set(int r,int c,Piece p){if(inBounds(r,c))cells[r][c]=p;}
+void Board::clear(){for(auto& row:cells)for(auto& p:row)p=Piece();}
 void Board::reset(){
-    for(auto& row:cells)for(auto& p:row)p=Piece();
+    clear();
     Piece::Type back[9]={Piece::Rook,Piece::Horse,Piece::Elephant,Piece::Advisor,Piece::General,Piece::Advisor,Piece::Elephant,Piece::Horse,Piece::Rook};
     for(int c=0;c<9;++c){set(0,c,Piece(back[c],Piece::Black));set(9,c,Piece(back[c],Piece::Red));}
     set(2,1,Piece(Piece::Cannon,Piece::Black));set(2,7,Piece(Piece::Cannon,Piece::Black));
