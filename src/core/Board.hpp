@@ -9,6 +9,7 @@ public:
     Board();
     Piece get(int r,int c)const;
     void set(int r,int c,Piece p);
+    void clear();
     void reset();
     bool inBounds(int r,int c)const;
     std::vector<Move> legalMoves(Piece::Side side)const;
