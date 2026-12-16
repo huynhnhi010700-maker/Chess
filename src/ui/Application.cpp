@@ -23,8 +23,9 @@ public:
     Application():window(sf::VideoMode(1250,940),"CO TUONG OOP - XIANGQI",sf::Style::Titlebar|sf::Style::Close){
         window.setFramerateLimit(60);window.setVerticalSyncEnabled(true);
         if(!(font.loadFromFile("assets/font/dearpix-2-01.otf") || font.loadFromFile("assets/font/VT323-Regular.ttf") || font.loadFromFile("assets/VT323-Regular.ttf") || font.loadFromFile("C:/Windows/Fonts/consola.ttf") || font.loadFromFile("C:/Windows/Fonts/arial.ttf")))std::cerr<<"Khong tai duoc font!\n";
-        if(!backgroundOne.loadFromFile("assets/manhinhchinh1.png"))std::cerr<<"Khong tai duoc nen: assets/manhinhchinh1.png\n";
-        if(!backgroundTwo.loadFromFile("assets/nentron_banco.png"))std::cerr<<"Khong tai duoc nen: assets/nentron_banco.png\n";
+        if(!startupBackground.loadFromFile("assets/manhinhchinh1.png"))std::cerr<<"Khong tai duoc nen: assets/manhinhchinh1.png\n";
+        if(!backgroundOne.loadFromFile("assets/nentron_banco.png"))std::cerr<<"Khong tai duoc nen: assets/nentron_banco.png\n";
+        if(!backgroundTwo.loadFromFile("assets/nentron_banco2.png"))std::cerr<<"Khong tai duoc nen: assets/nentron_banco2.png\n";
         if(!boardImage.loadFromFile("assets/board.png"))std::cerr<<"Khong tai duoc ban co: assets/board.png\n";
         const std::string files[2][8]={
             {"","assets/red_general.png","assets/red_advisor.png","assets/red_elephant.png","assets/red_horse.png","assets/red_rook.png","assets/red_cannon.png","assets/red_soldier.png"},
@@ -74,9 +75,9 @@ private:
     enum Screen { Startup, Menu, PuzzleSelect, Match, Help, About, History, Settings, Result, Setup };
     sf::RenderWindow window;
     sf::Font font;
-    sf::Texture boardImage,landscape,backgroundOne,backgroundTwo;
+    sf::Texture boardImage,landscape,startupBackground,backgroundOne,backgroundTwo;
     sf::Music bgMusic;
-    bool english=false,musicEnabled=true,effectsEnabled=true,backgroundOneSelected=false;
+    bool english=false,musicEnabled=true,effectsEnabled=true,backgroundTwoSelected=false;
     int difficulty=1,menuMode=0,selectedSave=0,editField=0;
     std::wstring entry[3]={L"Nguoi choi 1",L"Nguoi choi 2",L"Van co 1"};
     sf::Vector2i mousePos;
@@ -581,11 +582,11 @@ private:
             if(selectedPuzzle_>=0&&puzzleStartRect().contains(point)){startPuzzle(selectedPuzzle_);return;}
             if(puzzleBackRect().contains(point)){screen=Menu;return;}
         }else if(screen==Settings){
-            if(hit(x,y,685,290,210,62)){effectsEnabled=!effectsEnabled;updateAudio();saveSettings();if(effectsEnabled){sound.stop();sound.setBuffer(clickBuffer);sound.play();}}
-            else if(hit(x,y,685,390,210,62)){musicEnabled=!musicEnabled;updateAudio();saveSettings();}
-            else if(hit(x,y,685,490,210,62))toggleLanguage();
-            else if(hit(x,y,685,590,210,62)){backgroundOneSelected=!backgroundOneSelected;saveSettings();}
-            else if(hit(x,y,512,747,230,66)){screen=Menu;}
+            if(hit(x,y,685,247.5f,210,62)){effectsEnabled=!effectsEnabled;updateAudio();saveSettings();if(effectsEnabled){sound.stop();sound.setBuffer(clickBuffer);sound.play();}}
+            else if(hit(x,y,685,345.5f,210,62)){musicEnabled=!musicEnabled;updateAudio();saveSettings();}
+            else if(hit(x,y,685,443.5f,210,62))toggleLanguage();
+            else if(hit(x,y,685,541.5f,210,62)){backgroundTwoSelected=!backgroundTwoSelected;saveSettings();}
+            else if(hit(x,y,495,691.5f,260,58)){screen=Menu;}
         }else if(screen==Help){
             const sf::Vector2f point=window.mapPixelToCoords({x,y});
             if(helpBackButtonRect().contains(point)){screen=Menu;return;}
@@ -683,7 +684,7 @@ private:
         return std::wstring(names[piece.type])+std::to_wstring(from)+direction+std::to_wstring(value);
     }
     void drawBackdrop(){
-        const sf::Texture& texture=(screen==Startup||backgroundOneSelected)?backgroundOne:backgroundTwo;
+        const sf::Texture& texture=screen==Startup?startupBackground:(backgroundTwoSelected?backgroundTwo:backgroundOne);
         sf::Sprite bg(texture);
         if(texture.getSize().x>0){const float scale=std::max(1250.f/texture.getSize().x,940.f/texture.getSize().y);bg.setScale(scale,scale);bg.setPosition((1250.f-texture.getSize().x*scale)/2.f,(940.f-texture.getSize().y*scale)/2.f);window.draw(bg);}
         else rect(0,0,1250,940,sf::Color(25,140,210));
@@ -702,21 +703,22 @@ private:
         if(musicEnabled && bgMusic.getStatus()!=sf::Music::Playing)bgMusic.play();
         if(!musicEnabled && bgMusic.getStatus()==sf::Music::Playing)bgMusic.pause();
     }
-    void saveSettings(){std::filesystem::create_directories(saveDirectory());std::ofstream f(saveDirectory() / "settings.txt");if(f)f<<english<<' '<<musicEnabled<<' '<<effectsEnabled<<' '<<difficulty<<' '<<menuMode<<' '<<backgroundOneSelected<<'\n';}
-    void loadSettings(){std::ifstream f(saveDirectory() / "settings.txt");if(f)f>>english>>musicEnabled>>effectsEnabled>>difficulty>>menuMode>>backgroundOneSelected;
+    void saveSettings(){std::filesystem::create_directories(saveDirectory());std::ofstream f(saveDirectory() / "settings.txt");if(f)f<<english<<' '<<musicEnabled<<' '<<effectsEnabled<<' '<<difficulty<<' '<<menuMode<<' '<<backgroundTwoSelected<<'\n';}
+    void loadSettings(){std::ifstream f(saveDirectory() / "settings.txt");if(f)f>>english>>musicEnabled>>effectsEnabled>>difficulty>>menuMode>>backgroundTwoSelected;
         difficulty=std::clamp(difficulty,0,2);menuMode=std::clamp(menuMode,0,1);}
     void drawSettings(){
-        panel(328,165,605,665);
-        text(tr(L"C\u00C0I \u0110\u1EB6T",L"SETTINGS"),630,199,38,sf::Color(110,30,20),true);
-        leftCenteredText(tr(L"\u00C2M THANH",L"SOUND"),365,321,25);
-        button(effectsEnabled?tr(L"B\u1EACT",L"ON"):tr(L"T\u1EAET",L"OFF"),685,290,210,62,effectsEnabled);
-        leftCenteredText(tr(L"NH\u1EA0C N\u1EC0N",L"MUSIC"),365,421,25);
-        button(musicEnabled?tr(L"B\u1EACT",L"ON"):tr(L"T\u1EAET",L"OFF"),685,390,210,62,musicEnabled);
-        leftCenteredText(tr(L"NG\u00D4N NG\u1EEE",L"LANGUAGE"),365,521,25);
-        button(english?L"ENGLISH":L"TI\u1EBENG VI\u1EC6T",685,490,210,62,true);
-        leftCenteredText(tr(L"H\u00CCNH N\u1EC0N",L"BACKGROUND"),365,621,25);
-        button(backgroundOneSelected?tr(L"N\u1EC0N 1",L"BACKGROUND 1"):tr(L"N\u1EC0N 2",L"BACKGROUND 2"),685,590,210,62,backgroundOneSelected);
-        button(tr(L"QUAY L\u1EA0I",L"BACK"),512,747,230,66);
+        constexpr float panelX=322.5f,panelY=162.5f,panelWidth=605.f,panelHeight=615.f;
+        panel(panelX,panelY,panelWidth,panelHeight);
+        text(tr(L"C\u00C0I \u0110\u1EB6T",L"SETTINGS"),625,panelY+25.f,38,sf::Color(110,30,20),true);
+        leftCenteredText(tr(L"\u00C2M THANH",L"SOUND"),360,278.5f,25);
+        woodButton(effectsEnabled?tr(L"B\u1EACT",L"ON"):tr(L"T\u1EAET",L"OFF"),685,247,210,62);
+        leftCenteredText(tr(L"NH\u1EA0C N\u1EC0N",L"MUSIC"),360,376.5f,25);
+        woodButton(musicEnabled?tr(L"B\u1EACT",L"ON"):tr(L"T\u1EAET",L"OFF"),685,345,210,62);
+        leftCenteredText(tr(L"NG\u00D4N NG\u1EEE",L"LANGUAGE"),360,474.5f,25);
+        woodButton(english?L"ENGLISH":L"TI\u1EBENG VI\u1EC6T",685,443,210,62);
+        leftCenteredText(tr(L"H\u00CCNH N\u1EC0N",L"BACKGROUND"),360,572.5f,25);
+        woodButton(backgroundTwoSelected?tr(L"N\u1EC0N 2",L"BACKGROUND 2"):tr(L"N\u1EC0N 1",L"BACKGROUND 1"),685,541,210,62);
+        woodButton(tr(L"QUAY L\u1EA0I",L"BACK"),495,691.5f,260,58,25);
     }
     void drawStartup(){
         woodButton(tr(L"TH\u00D4NG TIN",L"ABOUT"),topAboutRect().left,topAboutRect().top,topAboutRect().width,topAboutRect().height,21);
