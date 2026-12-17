@@ -980,7 +980,7 @@ private:
         }else{
             std::wstring modeSummary;
             if(menuMode==0){
-                const std::wstring difficultyName=difficulty==0?tr(L"D\u1EC5",L"Easy"):difficulty==1?tr(L"V\u1EEAa",L"Medium"):tr(L"Kh\u00F3",L"Hard");
+                const std::wstring difficultyName=difficulty==0?tr(L"D\u1EC5",L"Easy"):difficulty==1?tr(L"V\u1EEBa",L"Medium"):tr(L"Kh\u00F3",L"Hard");
                 modeSummary=tr(L"\u0110\u1EA5u m\u00E1y",L"VS BOT")+L" \u2022 "+difficultyName;
             }else modeSummary=tr(L"2 ng\u01B0\u1EDDi",L"2 Players");
             text(modeSummary,625,panelTop+64.f,20,sf::Color(110,75,45),true);
